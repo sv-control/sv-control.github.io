@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SV Control</title>
+  <meta name="theme-color" content="#1E272B">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SV Control">
+  <link rel="icon" href="symbol-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="symbol.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="symbol-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="start.js"></script>
+</head>
+<body>
+  <main>
+    <h1>SV Control</h1>
+    <p class="hinweis">Beispieldaten</p>
+    <p id="meldung" role="alert" hidden></p>
+    <form id="eingabe" hidden>
+      <label for="schluessel">Leseschlüssel</label>
+      <input id="schluessel" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <button type="submit">Anmelden</button>
+      <p>Nur für SV-Stand, nur Lesen. Er bleibt auf diesem Gerät.</p>
+    </form>
+    <div id="stand"></div>
+    <button type="button" id="erneut" hidden>Erneut versuchen</button>
+    <button type="button" id="entfernen" hidden>Schlüssel entfernen</button>
+  </main>
+</body>
+</html>

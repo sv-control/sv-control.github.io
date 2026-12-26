@@ -1,0 +1,40 @@
+:root {
+  color-scheme: light dark;
+  --rahmen: #b7791f;
+}
+
+body {
+  margin: 0;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+.hinweis {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border: 2px solid var(--rahmen);
+  border-radius: 0.5rem;
+}
+
+input,
+button {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  max-width: 100%;
+}
+
+#eingabe label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+#meldung,
+.warnung {
+  border-left: 4px solid var(--rahmen);
+  padding-left: 0.75rem;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

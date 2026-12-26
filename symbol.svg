@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="SV Control">
+<rect width="1024" height="1024" fill="#1E272B"/>
+<path d="M282 202H742a40 40 0 0 1 40 40V322a40 40 0 0 1 -40 40H412V396a16 16 0 0 1 -16 16H258a16 16 0 0 1 -16 -16V242a40 40 0 0 1 40 -40Z" fill="#FFB000"/>
+<rect x="242" y="432" width="540" height="160" rx="16" fill="#35B56A"/>
+<path d="M742 822H282a40 40 0 0 1 -40 -40V702a40 40 0 0 1 40 -40H612V628a16 16 0 0 1 16 -16H766a16 16 0 0 1 16 16V782a40 40 0 0 1 -40 40Z" fill="#E4E8E6"/>
+</svg>

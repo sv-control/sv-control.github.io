@@ -1,0 +1,66 @@
+import { holeDateien, fehlertext, liesSchluessel, merkeSchluessel, entferneSchluessel } from './zugang.js';
+import { uebersicht } from './leser.js';
+import { zeigeUebersicht } from './ansicht.js';
+
+const finde = id => document.getElementById(id);
+const eingabe = finde('eingabe');
+const feld = finde('schluessel');
+const meldung = finde('meldung');
+const stand = finde('stand');
+const erneut = finde('erneut');
+const entfernen = finde('entfernen');
+
+let schluessel = liesSchluessel();
+let lauf = 0; // entwertet Antworten, die nach "Entfernen" oder einem neuen Versuch eintreffen
+
+function zeige({ mitEingabe = false, text = '', mitErneut = false, mitEntfernen = false }) {
+  stand.replaceChildren();
+  eingabe.hidden = !mitEingabe;
+  meldung.textContent = text;
+  meldung.hidden = !text;
+  erneut.hidden = !mitErneut;
+  entfernen.hidden = !mitEntfernen;
+}
+
+async function lade() {
+  const meiner = ++lauf;
+  if (!schluessel) return zeige({ mitEingabe: true });
+  zeige({ mitEntfernen: true });
+  stand.textContent = 'Lädt …';
+
+  const { dateien, fehler } = await holeDateien(schluessel);
+  if (meiner !== lauf) return;
+
+  if (fehler === 'falscher-schluessel') {
+    schluessel = '';
+    entferneSchluessel();
+    return zeige({ mitEingabe: true, text: fehlertext(fehler) });
+  }
+  // Bei Störungen bleibt der Schlüssel, damit man ihn nicht neu eintippen muss.
+  merkeSchluessel(schluessel);
+  if (fehler) return zeige({ text: fehlertext(fehler), mitErneut: true, mitEntfernen: true });
+  zeige({ mitEntfernen: true });
+  zeigeUebersicht(stand, uebersicht(dateien));
+}
+
+eingabe.addEventListener('submit', ereignis => {
+  ereignis.preventDefault();
+  schluessel = feld.value.trim();
+  feld.value = '';
+  lade();
+});
+erneut.addEventListener('click', lade);
+entfernen.addEventListener('click', () => {
+  schluessel = '';
+  entferneSchluessel();
+  lade();
+});
+// Wurde der Schlüssel in einem anderen Tab entfernt, verschwinden die Stände auch hier.
+window.addEventListener('storage', () => {
+  if (schluessel && !liesSchluessel()) {
+    schluessel = '';
+    lade();
+  }
+});
+
+lade();
