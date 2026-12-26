@@ -9,7 +9,7 @@ body {
   font-family: system-ui, sans-serif;
 }
 
-.hinweis {
+.hinweis:not([hidden]) {
   display: inline-block;
   padding: 0.25rem 0.75rem;
   border: 2px solid var(--rahmen);

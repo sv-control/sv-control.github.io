@@ -9,12 +9,14 @@ const meldung = finde('meldung');
 const stand = finde('stand');
 const erneut = finde('erneut');
 const entfernen = finde('entfernen');
+const beispiel = finde('beispiel');
 
 let schluessel = liesSchluessel();
 let lauf = 0; // entwertet Antworten, die nach "Entfernen" oder einem neuen Versuch eintreffen
 
 function zeige({ mitEingabe = false, text = '', mitErneut = false, mitEntfernen = false }) {
   stand.replaceChildren();
+  beispiel.hidden = true; // erst die geladenen Daten sagen, ob sie erfunden sind
   eingabe.hidden = !mitEingabe;
   meldung.textContent = text;
   meldung.hidden = !text;
@@ -40,7 +42,9 @@ async function lade() {
   merkeSchluessel(schluessel);
   if (fehler) return zeige({ text: fehlertext(fehler), mitErneut: true, mitEntfernen: true });
   zeige({ mitEntfernen: true });
-  zeigeUebersicht(stand, uebersicht(dateien));
+  const daten = uebersicht(dateien);
+  beispiel.hidden = !daten.beispiel;
+  zeigeUebersicht(stand, daten);
 }
 
 eingabe.addEventListener('submit', ereignis => {

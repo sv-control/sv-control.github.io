@@ -17,6 +17,10 @@ export function standDatum(text) {
   return treffer ? `${treffer[3]}.${treffer[2]}.${treffer[1]}` : null;
 }
 
+// Sind die Daten im Lager erfunden? Das sagt dieser Satz am Zeilenanfang der Projektliste (B-037).
+// Fällt er mit den echten Daten weg, verschwindet der Hinweis, ohne neue Version der App.
+export const sindBeispieldaten = text => /^Alle Angaben hier sind erfunden\./m.test(text);
+
 // kopie.json aus dem Kopierauftrag: Zeit des liegenden Stands und, wenn er nicht kopiert wurde, der Grund.
 export function leseKopie(text) {
   try {
@@ -40,7 +44,8 @@ export function kopierzeit(zeit, jetzt = new Date()) {
 }
 
 export function uebersicht(dateien) {
-  const projekte = leseProjektliste(dateien.get('projekte.md') ?? '').map(({ name, ordner }) => {
+  const liste = dateien.get('projekte.md') ?? '';
+  const projekte = leseProjektliste(liste).map(({ name, ordner }) => {
     const text = dateien.get(`${ordner}/STAND.md`) ?? null;
     const kopie = dateien.get(`${ordner}/kopie.json`);
     return {
@@ -50,5 +55,5 @@ export function uebersicht(dateien) {
     };
   });
   const hinweis = projekte.length ? null : 'In SV-Stand fehlt die Projektliste projekte.md, oder sie ist leer.';
-  return { projekte, hinweis };
+  return { projekte, hinweis, beispiel: sindBeispieldaten(liste) };
 }
