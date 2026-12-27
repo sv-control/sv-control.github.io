@@ -1,6 +1,6 @@
 import { holeDateien, fehlertext, liesSchluessel, merkeSchluessel, entferneSchluessel } from './zugang.js';
 import { uebersicht } from './leser.js';
-import { zeigeUebersicht } from './ansicht.js';
+import { zeigeUebersicht, zeigeProjekt, anker } from './ansicht.js';
 
 const finde = id => document.getElementById(id);
 const eingabe = finde('eingabe');
@@ -12,9 +12,11 @@ const entfernen = finde('entfernen');
 const beispiel = finde('beispiel');
 
 let schluessel = liesSchluessel();
+let daten = null; // zuletzt geladen, nur im Arbeitsspeicher
 let lauf = 0; // entwertet Antworten, die nach "Entfernen" oder einem neuen Versuch eintreffen
 
 function zeige({ mitEingabe = false, text = '', mitErneut = false, mitEntfernen = false }) {
+  daten = null;
   stand.replaceChildren();
   beispiel.hidden = true; // erst die geladenen Daten sagen, ob sie erfunden sind
   eingabe.hidden = !mitEingabe;
@@ -42,10 +44,20 @@ async function lade() {
   merkeSchluessel(schluessel);
   if (fehler) return zeige({ text: fehlertext(fehler), mitErneut: true, mitEntfernen: true });
   zeige({ mitEntfernen: true });
-  const daten = uebersicht(dateien);
+  daten = uebersicht(dateien);
   beispiel.hidden = !daten.beispiel;
-  zeigeUebersicht(stand, daten);
+  zeichne();
 }
+
+// Die Adresse entscheidet, was zu sehen ist. So führt auch "Zurück" im Browser zur Startseite.
+function zeichne() {
+  if (!daten) return;
+  const gewaehlt = daten.projekte.find(p => anker(p) === location.hash);
+  if (gewaehlt) zeigeProjekt(stand, gewaehlt);
+  else zeigeUebersicht(stand, daten);
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', zeichne);
 
 eingabe.addEventListener('submit', ereignis => {
   ereignis.preventDefault();
