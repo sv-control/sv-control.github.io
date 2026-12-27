@@ -1,60 +1,56 @@
 :root {
   color-scheme: light dark;
-  --rahmen: #b7791f;
+  --grund: #f3f5f6;
+  --karte: #fff;
+  --rand: #d3dadd;
+  --gewaehlt: #e3ebee;
+  --text: #12181b;
+  --leise: #55656b;
+  --knopfrand: #84949a;
+  --gelb: #ffb000;
+  /* Gelb als Schrift und Linie braucht auf Hell mehr Kontrast. */
+  --gelbtext: #855a00;
+  --gelbrand: #b57b00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund: #12181b;
+    --karte: #1b2327;
+    --rand: #2c383d;
+    --gewaehlt: #263237;
+    --text: #e8eeec;
+    --leise: #9aa8a6;
+    --knopfrand: #55656b;
+    --gelbtext: #ffb000;
+    --gelbrand: #ffb000;
+  }
 }
 
 body {
   margin: 0;
-  padding: 1rem;
+  background: var(--grund);
+  color: var(--text);
   font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.45;
 }
 
-.hinweis:not([hidden]) {
-  display: inline-block;
-  padding: 0.25rem 0.75rem;
-  border: 2px solid var(--rahmen);
-  border-radius: 0.5rem;
-}
-
-input,
-button {
-  font: inherit;
-  padding: 0.5rem 0.75rem;
-  max-width: 100%;
-}
-
-#eingabe label {
-  display: block;
-  margin-bottom: 0.25rem;
-}
-
-#meldung,
-.warnung {
-  border-left: 4px solid var(--rahmen);
-  padding-left: 0.75rem;
-}
-
-.server {
-  font-weight: bold;
-}
-
-.knopf {
-  display: inline-block;
-  padding: 0.75rem 1rem;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
-  color: inherit;
-  text-decoration: none;
-}
-
-pre {
-  white-space: pre-wrap;
+main {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.0625rem 2rem;
   overflow-wrap: anywhere;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 h1 {
-  margin: 0 0 0.5rem;
-  font-size: 1.5rem;
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 2rem;
 }
 
 h2 {
@@ -62,95 +58,292 @@ h2 {
   font-size: 1.15rem;
 }
 
-section {
-  border-radius: 0.75rem;
-  padding: 0.75rem;
-  margin-bottom: 0.75rem;
-  overflow-wrap: anywhere;
+h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
 }
 
-section p {
-  margin: 0.35rem 0;
+#kopiert,
+.grau {
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
-.projekt,
-.idee {
-  border: 1px solid #8888;
+#kopiert {
+  margin: 0;
 }
 
-.wartet {
-  background: #1e272b;
-  color: #fff;
+.hinweis {
+  display: inline-block;
+  margin: 0.75rem 0 0;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--knopfrand);
+  border-radius: 0.5rem;
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
-.wartet h2 {
-  color: #ffb000;
+input,
+button {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6875rem 1.25rem;
+  border: 1px solid var(--knopfrand);
+  border-radius: 0.5rem;
+  background: var(--karte);
+  color: var(--text);
+  font: inherit;
 }
 
-.wartet ul {
-  list-style: none;
+/* Außer dem Hauptknopf haben Knöpfe nur einen Rand. */
+button {
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#eingabe label {
+  display: block;
+  margin: 1rem 0 0.25rem;
+}
+
+#erneut,
+#entfernen {
+  margin-top: 1.375rem;
+}
+
+#meldung,
+.warnung {
+  border-left: 4px solid var(--gelbrand);
+  padding-left: 0.75rem;
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+a {
+  color: inherit;
+}
+
+/* Die Gruppen der Startseite */
+#stand h2 {
+  margin: 1.375rem 0 0.5rem;
+  color: var(--leise);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+#stand .wartet h2 {
+  color: var(--gelbtext);
+}
+
+.kasten {
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--rand);
+  border-radius: 0.625rem;
+  background: var(--karte);
+  list-style: none;
 }
 
-.wartet li {
-  padding: 0.35rem 0;
-  font-size: 0.95rem;
+.wartet .kasten {
+  border-color: var(--gelbrand);
 }
 
-.wartet a > * {
+.kasten li + li {
+  border-top: 1px solid var(--rand);
+}
+
+.zeile {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  text-decoration: none;
+}
+
+.zeile:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}
+
+.zeile[aria-current] {
+  background: var(--gewaehlt);
+}
+
+.inhalt {
+  flex: 1;
+  min-width: 0;
+}
+
+.inhalt > * {
   display: block;
 }
 
-.schritt {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.inhalt h3 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.4375rem;
 }
 
-.kurz {
+.satz {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   overflow: hidden;
+  line-height: 1.4375rem;
 }
 
-/* Die Farbe sagt nichts, was nicht auch als Text daneben steht. */
-.signal::before {
-  content: '';
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  margin-right: 0.4em;
-  border: 1px solid #555;
-  border-radius: 50%;
+.inhalt .warnung {
+  margin-top: 0.375rem;
 }
 
-.signal-gelb::before {
-  background: #ffb000;
+.pfeil {
+  align-self: center;
+  color: var(--leise);
+  font-size: 1.5rem;
+  line-height: 1;
 }
 
-.signal-gruen::before {
+.ampel-gelb ~ .pfeil {
+  color: var(--gelbtext);
+}
+
+/* Die Ampel: dunkles Gehäuse in Hell und Dunkel, damit auch das weiße Licht zu sehen ist. */
+.ampel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: flex-start;
+  gap: 3px;
+  margin-top: 3px;
+  padding: 3px;
+  border-radius: 4px;
+  background: #0a0e10;
+}
+
+.ampel i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: #39464b;
+}
+
+.ampel-gelb i:nth-child(1) {
+  background: var(--gelb);
+}
+
+.ampel-gruen i:nth-child(2) {
   background: #2ea043;
 }
 
-.signal-weiss::before {
-  background: #fff;
+.ampel-weiss i:nth-child(3) {
+  background: #e8eeec;
+}
+
+/* Unbekannt darf nicht wie "pausiert" aussehen (B-058): kein Licht, gestrichelt, Fragezeichen. */
+.ampel-unbekannt {
+  position: relative;
+  outline: 1px dashed var(--text);
+}
+
+.ampel-unbekannt::after {
+  content: '?';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: bold;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+}
+
+.idee .kasten {
+  padding: 0.875rem 1rem;
+}
+
+.idee .grau {
+  margin: 0.5rem 0 0;
+}
+
+/* Zugeklapptes ist eine leise Zeile. */
+.idee summary,
+.projekt > details > summary {
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.idee summary {
+  padding: 0.5rem 0 0;
+}
+
+/* Projektseite, Pakete und Backlog */
+#seite section p {
+  margin: 0.35rem 0;
+}
+
+#seite section > h2 {
+  font-size: 1.625rem;
+  line-height: 2rem;
+}
+
+.block,
+.pakete,
+.gruppe {
+  margin: 0.875rem 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--rand);
+  border-radius: 0.625rem;
+  background: var(--karte);
+}
+
+.block > h3,
+.gruppe summary h3 {
+  margin-top: 0;
+  color: var(--leise);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.gruppe > summary {
+  padding: 0;
+}
+
+.gruppe[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
+.pakete strong {
+  font-weight: 600;
+}
+
+.knopf {
+  display: inline-block;
+  padding: 0.6875rem 1.25rem;
+  border: 1px solid var(--knopfrand);
+  border-radius: 0.5rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+pre,
+code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 summary {
   padding: 0.75rem 0;
   cursor: pointer;
-}
-
-main {
-  max-width: 42rem;
-  margin: 0 auto;
-}
-
-h3 {
-  margin: 1rem 0 0.25rem;
-  font-size: 1rem;
 }
 
 .block ul,
@@ -159,35 +352,11 @@ h3 {
   padding-left: 1.25rem;
 }
 
-.projekt h2 a,
-.wartet a {
-  display: block;
-  color: inherit;
-}
-
-.wartet a {
-  text-decoration: none;
-}
-
 .zurueck {
   display: inline-block;
   padding: 0.75rem 0;
   margin-bottom: 0.25rem;
-  color: inherit;
-}
-
-/* Unbekannt darf nicht wie "pausiert" aussehen (B-058). */
-.signal-unbekannt::before {
-  content: '?';
-  width: 1.1em;
-  height: 1.1em;
-  border-style: dashed;
-  border-color: currentColor;
-  font-size: 0.8em;
-  font-weight: bold;
-  line-height: 1.1em;
-  text-align: center;
-  vertical-align: 0.1em;
+  color: var(--leise);
 }
 
 .gruppe summary h3 {
@@ -209,18 +378,18 @@ h3 {
 
 .pakete {
   list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .pakete li {
   padding: 0.6rem 0;
-  border-top: 1px solid #8884;
+}
+
+.pakete li + li {
+  border-top: 1px solid var(--rand);
 }
 
 .pakete a {
   display: block;
-  color: inherit;
   text-decoration: none;
 }
 
@@ -228,12 +397,9 @@ h3 {
   display: block;
 }
 
-.kriterien {
-  list-style: none;
-}
-
 .block .kriterien {
   padding-left: 0;
+  list-style: none;
 }
 
 .kriterien li {
@@ -245,7 +411,7 @@ h3 {
 }
 
 .offen {
-  color: #9a6700;
+  color: var(--leise);
 }
 
 .ergebnis {
@@ -256,8 +422,274 @@ h3 {
   .erfuellt {
     color: #3fb950;
   }
+}
 
-  .offen {
-    color: #ffb000;
+/* Die Projektseite (Paket 031) */
+.zurueck.projekte {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-decoration: none;
+}
+
+#seite .projektseite p {
+  margin: 0;
+}
+
+.kopf {
+  display: flex;
+  gap: 0.875rem;
+}
+
+.kopf h2 {
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 2rem;
+}
+
+.kopf .dran {
+  line-height: 1.4375rem;
+}
+
+.ampel.gross {
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px;
+}
+
+.ampel.gross i {
+  width: 14px;
+  height: 14px;
+}
+
+#seite .projektseite > .warnung {
+  margin-top: 0.875rem;
+}
+
+.projektseite .block.schritt {
+  margin: 1.375rem 0 0;
+}
+
+.projektseite .schritt > h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+
+#seite .projektseite .schritt > p,
+#seite .projektseite .schritt > ul,
+#seite .projektseite .schritt > ol {
+  font-size: 1.125rem;
+  line-height: 1.625rem;
+}
+
+#seite .projektseite .schritt > p + p {
+  margin-top: 0.5rem;
+}
+
+#seite .projektseite .schritt > .warnung {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.aktion {
+  margin-top: 1rem;
+}
+
+.aktion + .aktion {
+  margin-top: 0.75rem;
+}
+
+.aktion .knopf {
+  box-sizing: border-box;
+  white-space: nowrap;
+  min-height: 2.75rem;
+  text-align: center;
+}
+
+.knopf.haupt {
+  display: block;
+  border-color: var(--gelb);
+  background: var(--gelb);
+  color: #14100a;
+}
+
+.ziel {
+  margin-top: 0.5rem;
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.projektseite .block.liste {
+  margin: 1.375rem 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.projektseite .liste > .kasten {
+  padding: 0;
+}
+
+.projektseite .liste > h3 {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+#seite .projektseite .liste > .warnung {
+  margin-bottom: 0.5rem;
+}
+
+.projektseite .liste .kasten > ul,
+.projektseite .liste .weitere-punkte > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.projektseite .liste .kasten > ul > li,
+.projektseite .liste .weitere-punkte > ul > li {
+  padding: 0.6875rem 1rem;
+  line-height: 1.4375rem;
+}
+
+/* Unterpunkte bleiben eingerückt und ohne Trennlinien. */
+.projektseite .liste li li + li {
+  border-top: 0;
+}
+
+#seite .projektseite .kasten > .leer,
+#seite .projektseite .kasten > .fehlt {
+  margin: 0.6875rem 1rem;
+}
+
+.weitere-punkte {
+  border-top: 1px solid var(--rand);
+}
+
+.weitere-punkte > summary {
+  padding: 0.75rem 1rem;
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  list-style: none;
+}
+
+.weitere-punkte[open] > summary {
+  border-bottom: 1px solid var(--rand);
+}
+
+.reihe {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  list-style: none;
+  text-decoration: none;
+}
+
+.reihe::-webkit-details-marker,
+.weitere-punkte > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reihe:focus-visible,
+.weitere-punkte > summary:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}
+
+.reihe .name {
+  font-weight: 600;
+  line-height: 1.4375rem;
+}
+
+details[open] > .reihe .pfeil {
+  transform: rotate(90deg);
+}
+
+.reihe-inhalt {
+  padding: 0 1rem 0.875rem;
+}
+
+.reihe-inhalt ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.reihe-inhalt > .aktion {
+  margin: 0 0 0.25rem;
+}
+
+.reihe-inhalt summary {
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* Schmal: entweder die Liste oder die gewählte Seite. Meldung und "Beispieldaten" bleiben immer. */
+@media (max-width: 899.98px) {
+  main.detail #links > :not(#meldung, #beispiel) {
+    display: none;
+  }
+
+  main.detail {
+    padding-top: 0.5rem;
+  }
+}
+
+/* Breit: links die Liste, rechts das Projekt. */
+@media (min-width: 900px) {
+  main.daten {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    align-items: start;
+    column-gap: 2.0625rem;
+    max-width: 74rem; /* 1240 Punkt mit den Rändern */
+    padding: 1.6875rem 1.75rem 2rem;
+  }
+
+  main.daten .projekte {
+    display: none;
+  }
+
+  #seite > :first-child:not(.zurueck),
+  #seite > .projekte + section > h2 {
+    margin-top: 0;
+  }
+
+  #seite {
+    container-type: inline-size;
+  }
+
+  .aktion {
+    display: grid;
+    /* Wächst mit, wenn die Schrift des Geräts breiter ist. */
+    grid-template-columns: minmax(10.5rem, max-content) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1.0625rem;
+  }
+
+  .aktion > p {
+    grid-column: 1 / -1;
+  }
+
+  .ziel {
+    margin-top: 0;
+  }
+
+  .programm .knopf {
+    text-align: left;
+  }
+}
+
+/* Ist rechts genug Platz: Ausprobieren links, Entscheiden und "Mehr zum Projekt" rechts. */
+@container (min-width: 37.5rem) {
+  .spalten {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: 1.3125rem;
   }
 }

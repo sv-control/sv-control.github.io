@@ -10,6 +10,11 @@ const stand = finde('stand');
 const erneut = finde('erneut');
 const entfernen = finde('entfernen');
 const beispiel = finde('beispiel');
+const kopiert = finde('kopiert');
+const seite = finde('seite');
+const haupt = document.querySelector('main');
+// Ab dieser Breite stehen Liste und Projekt nebeneinander (wie in app.css).
+const breit = matchMedia('(min-width: 900px)');
 
 let schluessel = liesSchluessel();
 let daten = null; // zuletzt geladen, nur im Arbeitsspeicher
@@ -18,6 +23,9 @@ let lauf = 0; // entwertet Antworten, die nach "Entfernen" oder einem neuen Vers
 function zeige({ mitEingabe = false, text = '', mitErneut = false, mitEntfernen = false }) {
   daten = null;
   stand.replaceChildren();
+  seite.replaceChildren();
+  haupt.classList.remove('daten', 'detail');
+  kopiert.hidden = true;
   beispiel.hidden = true; // erst die geladenen Daten sagen, ob sie erfunden sind
   eingabe.hidden = !mitEingabe;
   meldung.textContent = text;
@@ -46,24 +54,40 @@ async function lade() {
   zeige({ mitEntfernen: true });
   daten = uebersicht(dateien);
   beispiel.hidden = !daten.beispiel;
+  kopiert.textContent = daten.zuletztKopiert;
+  kopiert.hidden = !daten.zuletztKopiert;
+  haupt.classList.add('daten');
   zeichne();
 }
 
 // Die Adresse entscheidet, was zu sehen ist. So führt auch "Zurück" im Browser zur Startseite.
+// Gibt null, wenn die Adresse zu keinem Projekt passt, sonst das Projekt und wie seine Seite gezeigt wird.
+function ausAdresse() {
+  for (const p of daten.projekte) {
+    if (anker(p) === location.hash) return [p, () => zeigeProjekt(seite, p)];
+    if (backlogAnker(p) === location.hash) return [p, () => zeigeBacklog(seite, p)];
+    if (paketeAnker(p) === location.hash) return [p, () => zeigePakete(seite, p)];
+    const paket = p.pakete.find(x => paketAnker(p, x) === location.hash);
+    if (paket) return [p, () => zeigePaket(seite, p, paket)];
+  }
+  return null;
+}
+
+// Schmal: Liste oder Seite. Breit: beides, ohne Auswahl mit dem ersten Projekt der Liste.
+// Gebaut wird nur, was zu sehen ist, damit nichts doppelt in der Seite steht.
 function zeichne() {
   if (!daten) return;
-  const gewaehlt = daten.projekte.find(p => anker(p) === location.hash);
-  const mitBacklog = daten.projekte.find(p => backlogAnker(p) === location.hash);
-  const mitPaketen = daten.projekte.find(p => paketeAnker(p) === location.hash);
-  const [mitPaket, paket] = daten.projekte.flatMap(p => p.pakete.map(x => [p, x]))
-    .find(([p, x]) => paketAnker(p, x) === location.hash) ?? [];
-  if (gewaehlt) zeigeProjekt(stand, gewaehlt);
-  else if (mitBacklog) zeigeBacklog(stand, mitBacklog);
-  else if (mitPaketen) zeigePakete(stand, mitPaketen);
-  else if (paket) zeigePaket(stand, mitPaket, paket);
-  else zeigeUebersicht(stand, daten);
+  const gewaehlt = ausAdresse();
+  const erstes = breit.matches ? daten.oben[0] ?? daten.weitere[0] : undefined;
+  const [projekt, zeigeSeite] = gewaehlt ?? [erstes, erstes && (() => zeigeProjekt(seite, erstes))];
+  haupt.classList.toggle('detail', !!gewaehlt);
+  if (breit.matches || !gewaehlt) zeigeUebersicht(stand, daten, breit.matches ? projekt : undefined);
+  else stand.replaceChildren();
+  if (zeigeSeite) zeigeSeite();
+  else seite.replaceChildren();
   window.scrollTo(0, 0);
 }
+breit.addEventListener('change', zeichne);
 window.addEventListener('hashchange', zeichne);
 
 eingabe.addEventListener('submit', ereignis => {

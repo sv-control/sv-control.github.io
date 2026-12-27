@@ -449,6 +449,38 @@ export function alterInTagen(text, jetzt = new Date()) {
   return tage > 7 ? tage : null;
 }
 
+// Ab hier die Zeilen der Startseite (Paket 030).
+// Satzende nur vor einem neuen Satz. Kein Ende nach einzelnen Buchstaben ("z. B."), nach Abkürzungen und vor Monatsnamen.
+const SATZENDE = /(?<!(?<!\p{L})\p{L}|(?<!\p{L})(?:bzw|ggf|ca|inkl|evtl|vgl|sog))[.!?](?=\s+["„(]?[\p{Lu}\d]|\s*$)(?!\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b)/u;
+
+export function ersterSatz(text) {
+  const ende = SATZENDE.exec(text);
+  return ende ? text.slice(0, ende[0] === '.' ? ende.index : ende.index + 1) : text;
+}
+
+const DRAN = { gruen: 'KI ist dran', weiss: 'Pausiert', unbekannt: 'Unklar, wer dran ist' };
+
+function standAlter(datum, jetzt) {
+  if (!datum) return 'Datum des Stands fehlt';
+  const gestern = new Date(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate() - 1);
+  if (datum === tag(jetzt)) return 'Stand von heute';
+  return datum === tag(gestern) ? 'Stand von gestern' : `Stand vom ${datum}`;
+}
+
+// Wartet das Projekt auf den CEO: wie viel. Eine Null fällt weg, eine fehlende Gruppe bleibt als "?" sichtbar.
+export function grauZeile({ signal, punkte, datum }, jetzt = new Date()) {
+  if (signal !== 'gelb') return `${DRAN[signal]}, ${standAlter(datum, jetzt)}`;
+  const teile = ['ausprobieren', 'entscheiden'].filter(art => punkte[art] !== 0).map(art => `${punkte[art] ?? '?'} ${art}`);
+  return teile.join(', ') || 'Nichts zum Ausprobieren oder Entscheiden';
+}
+
+function zuletztKopiert(projekte, jetzt) {
+  if (!projekte.length) return '';
+  const zeiten = projekte.map(p => Date.parse(p.kopie?.zeit)).filter(z => !Number.isNaN(z));
+  if (!zeiten.length) return 'Wann zuletzt kopiert wurde, ist unbekannt';
+  return `Zuletzt ${kopierzeit(Math.max(...zeiten), jetzt).replace('Kopiert', 'kopiert')}`;
+}
+
 export function uebersicht(dateien, jetzt = new Date()) {
   const liste = dateien.get('projekte.md') ?? '';
   const projekte = leseProjektliste(liste).map(({ name, ordner, repo, pfad, adresse, erreichbar }) => {
@@ -479,6 +511,10 @@ export function uebersicht(dateien, jetzt = new Date()) {
   const hinweis = projekte.length ? null : 'In SV-Stand fehlt die Projektliste projekte.md, oder sie ist leer.';
   return {
     projekte, hinweis, beispiel: sindBeispieldaten(liste),
+    zuletztKopiert: zuletztKopiert(projekte, jetzt),
+    // Jedes Projekt genau einmal (Paket 030): oben, was wartet oder unklar ist, darunter der Rest.
+    oben: projekte.filter(p => p.signal === 'gelb' || p.signal === 'unbekannt'),
+    weitere: projekte.filter(p => p.signal !== 'gelb' && p.signal !== 'unbekannt'),
     wartend: projekte.filter(p => p.signal === 'gelb'),
     unklar: projekte.filter(p => p.signal === 'unbekannt'),
     // STAND.md steht im Grund immer vorn. Beginnt er mit "plan/", ist der Stand frisch (B-073).
@@ -486,4 +522,48 @@ export function uebersicht(dateien, jetzt = new Date()) {
     teilweise: projekte.filter(p => p.kopie?.grund.startsWith('plan/')),
     gestoert: projekte.filter(p => p.gestoertSeit !== null),
   };
+}
+
+// Ab hier die Projektseite (Paket 031). Die graue Zeile im Kopf: von wann der Stand ist und wann er kopiert wurde.
+export function kopfZeile({ text, datum, kopie }, jetzt = new Date()) {
+  if (text === null) return 'Noch nichts kopiert';
+  const kopiertUm = kopie?.zeit ? `, ${kopierzeit(kopie.zeit, jetzt).replace(/^Kopiert (?:heute, )?/, 'kopiert ')}` : '';
+  return `${standAlter(datum, jetzt)}${kopiertUm}`;
+}
+
+// Die Zeilen unter "Mehr zum Projekt". "warnung": Etwas fehlt oder ist unvollständig.
+function paketZeile({ pakete }) {
+  if (!pakete.length) return ['Keine Pakete kopiert', true];
+  const fertig = `${pakete.filter(p => p.fertig).length} von ${pakete.length} fertig`;
+  const luecken = pakete.filter(p => p.fehlt.length).length;
+  return luecken ? [`${fertig}, bei ${luecken} fehlen Angaben`, true] : [fertig, false];
+}
+
+function backlogZeile({ backlog }) {
+  if (!backlog) return ['backlog.md fehlt', true];
+  if (backlog.ohneTabelle) return ['In backlog.md ist keine Tabelle zu finden', true];
+  const offen = `${backlog.entscheiden.length} zu entscheiden`;
+  return backlog.sonst.length ? [`${offen}, ${backlog.sonst.length} nicht zugeordnet`, true] : [offen, false];
+}
+
+function risikoZeile({ text, risiken }) {
+  if (text === null) return ['STAND.md fehlt', true];
+  if (!risiken) return ['Der Abschnitt fehlt in STAND.md', true];
+  const anzahl = risiken.length;
+  return [anzahl === 0 ? 'nichts' : anzahl === 1 ? '1 Punkt' : `${anzahl} Punkte`, false];
+}
+
+function technikZeile({ text, auftrag }) {
+  const teile = [];
+  if (auftrag) teile.push(auftrag.gueltig ? 'Jetzt kopieren' : 'Angabe zum Repo ungültig');
+  teile.push('Text zum Kopieren', ...(text === null ? [] : ['ganzer Stand']));
+  return [teile.join(', '), auftrag?.gueltig === false];
+}
+
+export function mehrZeilen(p) {
+  return [['pakete', 'Pakete', paketZeile], ['backlog', 'Backlog', backlogZeile],
+    ['risiken', 'Offen und Risiken', risikoZeile], ['technik', 'Technik', technikZeile]].map(([art, titel, zeile]) => {
+    const [grau, warnung] = zeile(p);
+    return { art, titel, grau, warnung };
+  });
 }

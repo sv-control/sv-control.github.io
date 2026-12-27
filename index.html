@@ -6,7 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SV Control</title>
-  <meta name="theme-color" content="#1E272B">
+  <meta name="theme-color" content="#F3F5F6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12181B" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SV Control">
   <link rel="icon" href="symbol-32.png" type="image/png" sizes="32x32">
@@ -18,18 +19,22 @@
 </head>
 <body>
   <main>
-    <h1>SV Control</h1>
-    <p id="beispiel" class="hinweis" hidden>Beispieldaten</p>
-    <p id="meldung" role="alert" hidden></p>
-    <form id="eingabe" hidden>
-      <label for="schluessel">Leseschlüssel</label>
-      <input id="schluessel" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-      <button type="submit">Anmelden</button>
-      <p>Nur für SV-Stand, nur Lesen. Er bleibt auf diesem Gerät.</p>
-    </form>
-    <div id="stand"></div>
-    <button type="button" id="erneut" hidden>Erneut versuchen</button>
-    <button type="button" id="entfernen" hidden>Schlüssel entfernen</button>
+    <div id="links">
+      <h1>SV Control</h1>
+      <p id="kopiert" hidden></p>
+      <p id="beispiel" class="hinweis" hidden>Beispieldaten</p>
+      <p id="meldung" role="alert" hidden></p>
+      <form id="eingabe" hidden>
+        <label for="schluessel">Leseschlüssel</label>
+        <input id="schluessel" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button type="submit">Anmelden</button>
+        <p>Nur für SV-Stand, nur Lesen. Er bleibt auf diesem Gerät.</p>
+      </form>
+      <div id="stand"></div>
+      <button type="button" id="erneut" hidden>Erneut versuchen</button>
+      <button type="button" id="entfernen" hidden>Schlüssel entfernen</button>
+    </div>
+    <div id="seite"></div>
   </main>
 </body>
 </html>

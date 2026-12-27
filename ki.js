@@ -12,12 +12,14 @@ export const IDEE_TEXT = 'Ich habe eine neue Idee. Sei mein Advocatus Diaboli un
   + 'Baue noch nichts. Lass dir zuerst die Idee erzählen.';
 
 export const KI_NAME = 'Claude';
+// So heißt der Bereich, in dem der Ordner geöffnet wird.
+export const KI_ORDNER = `${KI_NAME} Code`;
 
 export const HINWEIS = {
-  pc: 'Öffnet die Desktop-App in diesem Ordner, mit vorbereitetem Text.',
-  handy: 'Öffnet die App mit vorbereitetem Text. Wähle dort unter Code, in der Liste Devices, beim PC diesen Ordner:',
-  ideePc: 'Öffnet in der Desktop-App einen neuen Chat mit diesem Starttext:',
-  ideeHandy: 'Öffnet in der App einen neuen Chat mit diesem Starttext. Öffnet sich kein neuer Chat, kopiere den Text und füge ihn selbst ein:',
+  handy: 'In Claude unter Code, Devices, diesen Ordner wählen:',
+  idee: `Öffnet einen neuen Chat in ${KI_NAME}`,
+  ideePc: 'Mit diesem Starttext:',
+  ideeHandy: 'Mit diesem Starttext. Öffnet sich kein neuer Chat, kopiere den Text und füge ihn selbst ein:',
 };
 
 // Ohne geprüften Ordner kein Link. Am Handy lässt sich kein Ordner mitgeben, nur der Text.
