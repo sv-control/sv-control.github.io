@@ -11,6 +11,11 @@ export const IDEE_TEXT = 'Ich habe eine neue Idee. Sei mein Advocatus Diaboli un
   + 'das Heikelste zuerst. Widersprich mir, wenn dich eine Antwort nicht überzeugt. Entscheiden werde ich selbst. '
   + 'Baue noch nichts. Lass dir zuerst die Idee erzählen.';
 
+// "Etwas ändern": nur zum Kopieren, kein Link. Auch dieser Text wird öffentlich.
+export const AENDERN_TEXT = 'Ich möchte an meiner KI-Fabrik etwas ändern. Arbeite dafür im eigenen Repo des Leitstands, '
+  + 'nicht im Ordner leitstand/ eines Produkts. Frag mich zuerst, was anders werden soll, schlag mir die Änderung vor '
+  + 'und setze sie erst um, wenn ich zustimme.';
+
 export const KI_NAME = 'Claude';
 // So heißt der Bereich, in dem der Ordner geöffnet wird.
 export const KI_ORDNER = `${KI_NAME} Code`;

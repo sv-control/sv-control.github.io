@@ -1,6 +1,7 @@
 import { holeDateien, fehlertext, liesSchluessel, merkeSchluessel, entferneSchluessel } from './zugang.js';
 import { uebersicht } from './leser.js';
-import { zeigeUebersicht, zeigeProjekt, zeigeBacklog, zeigePakete, zeigePaket, anker, backlogAnker, paketeAnker, paketAnker } from './ansicht.js';
+import { leseFabrik } from './fabrik.js';
+import { zeigeUebersicht, zeigeProjekt, zeigeBacklog, zeigePakete, zeigePaket, zeigeFabrik, FABRIK_ANKER, anker, backlogAnker, paketeAnker, paketAnker } from './ansicht.js';
 
 const finde = id => document.getElementById(id);
 const eingabe = finde('eingabe');
@@ -12,6 +13,7 @@ const entfernen = finde('entfernen');
 const beispiel = finde('beispiel');
 const kopiert = finde('kopiert');
 const seite = finde('seite');
+const wechsel = finde('wechsel');
 const haupt = document.querySelector('main');
 // Ab dieser Breite stehen Liste und Projekt nebeneinander (wie in app.css).
 const breit = matchMedia('(min-width: 900px)');
@@ -24,7 +26,8 @@ function zeige({ mitEingabe = false, text = '', mitErneut = false, mitEntfernen 
   daten = null;
   stand.replaceChildren();
   seite.replaceChildren();
-  haupt.classList.remove('daten', 'detail');
+  haupt.classList.remove('daten', 'detail', 'fabrik');
+  wechsel.hidden = true;
   kopiert.hidden = true;
   beispiel.hidden = true; // erst die geladenen Daten sagen, ob sie erfunden sind
   eingabe.hidden = !mitEingabe;
@@ -53,6 +56,8 @@ async function lade() {
   if (fehler) return zeige({ text: fehlertext(fehler), mitErneut: true, mitEntfernen: true });
   zeige({ mitEntfernen: true });
   daten = uebersicht(dateien, new Date(), gescheitert, meldungenUnlesbar);
+  daten.fabrik = leseFabrik(dateien);
+  wechsel.hidden = false;
   beispiel.hidden = !daten.beispiel;
   kopiert.textContent = daten.zuletztKopiert;
   kopiert.hidden = !daten.zuletztKopiert;
@@ -74,16 +79,23 @@ function ausAdresse() {
 }
 
 // Schmal: Liste oder Seite. Breit: beides, ohne Auswahl mit dem ersten Projekt der Liste.
-// Gebaut wird nur, was zu sehen ist, damit nichts doppelt in der Seite steht.
+// Die Fabrik steht an der Stelle der Seite. Gebaut wird nur, was zu sehen ist, damit nichts doppelt dasteht.
 function zeichne() {
   if (!daten) return;
-  const gewaehlt = ausAdresse();
-  const erstes = breit.matches ? daten.oben[0] ?? daten.weitere[0] : undefined;
+  const fabrik = location.hash === FABRIK_ANKER;
+  const gewaehlt = fabrik ? null : ausAdresse();
+  const erstes = breit.matches && !fabrik ? daten.oben[0] ?? daten.weitere[0] : undefined;
   const [projekt, zeigeSeite] = gewaehlt ?? [erstes, erstes && (() => zeigeProjekt(seite, erstes))];
   haupt.classList.toggle('detail', !!gewaehlt);
-  if (breit.matches || !gewaehlt) zeigeUebersicht(stand, daten, breit.matches ? projekt : undefined);
+  haupt.classList.toggle('fabrik', fabrik);
+  for (const link of wechsel.querySelectorAll('a')) {
+    if ((link.hash === FABRIK_ANKER) === fabrik) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (breit.matches || !(gewaehlt || fabrik)) zeigeUebersicht(stand, daten, breit.matches ? projekt : undefined);
   else stand.replaceChildren();
-  if (zeigeSeite) zeigeSeite();
+  if (fabrik) zeigeFabrik(seite, daten);
+  else if (zeigeSeite) zeigeSeite();
   else seite.replaceChildren();
   window.scrollTo(0, 0);
 }

@@ -90,7 +90,7 @@ export const warnungGescheitert = (zeit, jetzt = new Date()) =>
   `Kopieren gescheitert, ${zeitpunkt(zeit, jetzt)}. Der Stand kann veraltet sein.`;
 
 // Ab hier die Angaben der Startseite, nach der Form, die der Leitstand für STAND.md vorgibt.
-const feld = (text, name) => new RegExp(String.raw`^\*\*${name}:\*\*[ \t]*(.*)$`, 'm').exec(text)?.[1].trim() ?? '';
+export const feld = (text, name) => new RegExp(String.raw`^\*\*${name}:\*\*[ \t]*(.*)$`, 'm').exec(text)?.[1].trim() ?? '';
 
 // Gelb: der CEO ist dran. Grün: die KI. Weiß: pausiert. Alles andere bleibt ausdrücklich unbekannt.
 export function signal(text) {
@@ -103,7 +103,7 @@ export function signal(text) {
 }
 
 // Die Zeilen unter "## Titel" bis zur nächsten Überschrift.
-function zeilenUnter(text, titel) {
+export function zeilenUnter(text, titel) {
   const zeilen = text.split(/\r?\n/);
   const start = zeilen.findIndex(z => /^##[ \t]/.test(z) && z.slice(2).trim() === titel);
   if (start < 0) return [];
@@ -112,7 +112,7 @@ function zeilenUnter(text, titel) {
   return ende < 0 ? rest : rest.slice(0, ende);
 }
 
-const ohneZeichen = text => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, '').trim();
+export const ohneZeichen = text => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, '').trim();
 
 export function absatz(text, titel) {
   const zeilen = zeilenUnter(text, titel).map(z => z.trim());
@@ -507,6 +507,8 @@ function zuletztKopiert(projekte, jetzt) {
   return `Zuletzt ${kopierzeit(Math.max(...zeiten), jetzt).replace('Kopiert', 'kopiert')}`;
 }
 
+export const nurTeilweise = (grund = '') => /^(?:plan|fabrik)\//.test(grund);
+
 export function uebersicht(dateien, jetzt = new Date(), meldungen = new Map(), meldungenUnlesbar = false) {
   const liste = dateien.get('projekte.md') ?? '';
   const projekte = leseProjektliste(liste).map(({ name, ordner, repo, pfad, adresse, erreichbar }) => {
@@ -544,9 +546,9 @@ export function uebersicht(dateien, jetzt = new Date(), meldungen = new Map(), m
     weitere: projekte.filter(p => p.signal !== 'gelb' && p.signal !== 'unbekannt'),
     wartend: projekte.filter(p => p.signal === 'gelb'),
     unklar: projekte.filter(p => p.signal === 'unbekannt'),
-    // STAND.md steht im Grund immer vorn. Beginnt er mit "plan/", ist der Stand frisch (B-073).
-    nichtKopiert: projekte.filter(p => p.kopie?.grund && !p.kopie.grund.startsWith('plan/')),
-    teilweise: projekte.filter(p => p.kopie?.grund.startsWith('plan/')),
+    // STAND.md steht im Grund immer vorn. Beginnt er mit "plan/" oder "fabrik/", ist der Stand frisch (B-073).
+    nichtKopiert: projekte.filter(p => p.kopie?.grund && !nurTeilweise(p.kopie.grund)),
+    teilweise: projekte.filter(p => nurTeilweise(p.kopie?.grund)),
     gestoert: projekte.filter(p => p.gestoertSeit !== null),
     gescheitert: projekte.filter(p => p.gescheitert !== null),
   };

@@ -1,5 +1,6 @@
-import { istPc, ersterSatz, grauZeile, kopfZeile, mehrZeilen, warnungGescheitert, ORDNER_WURZEL } from './leser.js';
-import { KI_ORDNER, HINWEIS, IDEE_TEXT, weiterLink, ideeLink, kopierText } from './ki.js';
+import { istPc, ersterSatz, grauZeile, kopfZeile, mehrZeilen, warnungGescheitert, nurTeilweise, ORDNER_WURZEL } from './leser.js';
+import { stationen } from './fabrik.js';
+import { KI_ORDNER, HINWEIS, IDEE_TEXT, AENDERN_TEXT, weiterLink, ideeLink, kopierText } from './ki.js';
 
 // Startseite und Projektseite. Texte aus dem Lager gelten als fremd und werden nur als Text eingesetzt.
 function element(art, text = '', klasse = '') {
@@ -406,8 +407,8 @@ function warnTexte({ text, gestoertSeit, gescheitert, kopie, alter, gruppen, feh
   } else if (gescheitert !== null) liste.push(warnungGescheitert(gescheitert));
   const grund = kopie?.grund;
   if (grund) {
-    // Der Grund beginnt mit der Datei. Bei "plan/" ist STAND.md frisch, nur ein Paket oder das Backlog nicht.
-    const art = grund.startsWith('plan/') ? 'Nur teilweise kopiert: ' : /^(?:Nicht kopiert|Die Angabe)/.test(grund) ? '' : 'Nicht kopiert: ';
+    // Der Grund beginnt mit der Datei. Bei "plan/" und "fabrik/" ist STAND.md frisch, nur anderes nicht.
+    const art = nurTeilweise(grund) ? 'Nur teilweise kopiert: ' : /^(?:Nicht kopiert|Die Angabe)/.test(grund) ? '' : 'Nicht kopiert: ';
     liste.push(art + grund);
   }
   if (text === null) liste.push('Die Datei STAND.md fehlt, noch nichts kopiert.');
@@ -475,4 +476,87 @@ export function zeigeUebersicht(ziel, daten, gewaehlt) {
   ziel.replaceChildren(...(projekte.length ? gruppenDerStartseite(daten, gewaehlt) : []));
   if (hinweis) ziel.append(element('p', hinweis));
   ziel.append(neueIdee());
+}
+
+// Ab hier die Fabrik-Seite (Paket 038).
+export const FABRIK_ANKER = '#fabrik';
+
+// Ein Projekt an seiner Station, mit Ampel. Die ganze Fläche führt zum Projekt.
+function station(p) {
+  const link = verweis('', anker(p), 'station');
+  const inhalt = element('span', '', 'inhalt');
+  inhalt.append(element('span', p.name, 'name'), element('span', SIGNALE[p.signal], 'grau'));
+  link.append(ampel(p.signal), inhalt);
+  return link;
+}
+
+function phasenKarte({ nr, name, wer, projekte }) {
+  const karte = element('li', '', 'phase');
+  karte.append(element('h4', `${nr} ${name}`), element('p', wer, 'grau'), ...projekte.map(station));
+  return karte;
+}
+
+function rollenKarte({ name, aufgabe, modell, aufwand, ki }) {
+  const karte = element('li', '', 'rolle');
+  const angabe = wert => wert || 'keine Angabe';
+  karte.append(element('h4', name), element('p', aufgabe || 'Ohne Beschreibung.'),
+    element('p', `Modell: ${angabe(modell)}`, 'grau'), element('p', `Aufwand: ${angabe(aufwand)}`, 'grau'),
+    element('p', `KI: ${angabe(ki)}`, 'grau'));
+  return karte;
+}
+
+function rollenTeil({ rollen, rollenHinweise, zuordnung }) {
+  if (!rollen.length && !rollenHinweise.length) return [];
+  const teile = [element('h3', 'Rollen', 'rollen-titel'), ...rollenHinweise.map(text => element('p', text, 'warnung'))];
+  if (rollen.length) {
+    const liste = element('ul', '', 'rollen');
+    liste.append(...rollen.map(rollenKarte));
+    teile.push(liste);
+  }
+  if (zuordnung.length) {
+    const karte = element('div', '', 'block zuordnung');
+    karte.append(element('h3', 'Zuordnung je KI'), ...zuordnung.flatMap(({ titel, stuecke }) =>
+      [...(titel ? [element('h4', titel)] : []), ...fliesstext(stuecke)]));
+    teile.push(karte);
+  }
+  return teile;
+}
+
+// Die App ändert selbst nichts, sie gibt nur den Text her.
+function etwasAendern() {
+  const details = element('details', '', 'aendern');
+  details.append(element('summary', 'Etwas ändern', 'knopf'), ...zumKopieren(AENDERN_TEXT));
+  return details;
+}
+
+export function zeigeFabrik(ziel, { fabrik, projekte }) {
+  const { gruppen, ohne } = stationen(fabrik, projekte);
+  const abschnitt = element('section', '', 'fabrik');
+  const kopfzeile = element('div', '', 'fabrik-kopf');
+  const titel = element('div');
+  titel.append(element('h2', 'So läuft ein Produkt durch'));
+  kopfzeile.append(titel, etwasAendern());
+  abschnitt.append(kopfzeile);
+  const sagt = [...(gruppen.some(g => g.phasen.some(p => p.tor)) ? ['An jedem gelben Tor entscheidest nur du.'] : []),
+    ...(fabrik.version ? [`Gelesen aus Leitstand ${fabrik.version}.`] : [])];
+  if (sagt.length) titel.append(element('p', sagt.join(' '), 'grau'));
+  abschnitt.append(...fabrik.hinweise.map(text => element('p', text, 'warnung')));
+  if (ohne.length) {
+    const rest = element('div', '', 'ohne');
+    rest.append(element('h3', 'Station nicht erkennbar', 'warnung'), ...ohne.map(station));
+    abschnitt.append(rest);
+  }
+  for (const g of gruppen) {
+    if (g.titel) abschnitt.append(element('h3', g.titel, 'abschnitt'));
+    const reihe = element('ol', '', 'ablauf');
+    reihe.append(...g.phasen.flatMap(p => [phasenKarte(p), ...(p.tor ? [element('li', p.tor, 'tor')] : [])]));
+    abschnitt.append(reihe);
+    if (g.rueckwege.length) {
+      const liste = element('ul', '', 'rueckwege grau');
+      liste.append(...g.rueckwege.map(text => element('li', text)));
+      abschnitt.append(liste);
+    }
+  }
+  abschnitt.append(...rollenTeil(fabrik));
+  ziel.replaceChildren(abschnitt);
 }
