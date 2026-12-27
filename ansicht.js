@@ -1,4 +1,5 @@
-import { kopierzeit, weiterText, istOrdner } from './leser.js';
+import { kopierzeit, istPc, ORDNER_WURZEL } from './leser.js';
+import { KI_NAME, HINWEIS, weiterLink, kopierText } from './ki.js';
 
 // Startseite und Projektseite. Texte aus dem Lager gelten als fremd und werden nur als Text eingesetzt.
 function element(art, text = '', klasse = '') {
@@ -126,11 +127,30 @@ function fliesstext(stuecke) {
 const punktliste = (titel, eintraege, was) => block(titel,
   eintraege === null ? fehlt(was) : eintraege.length ? aufzaehlung(eintraege) : element('p', 'nichts'));
 
+// Name der KI und Ordner stehen vor dem Klick als Text da. Anzeige und Link kommen aus demselben Wert.
+function zurKi(pfad) {
+  const amPc = istPc(navigator.userAgent);
+  const adresse = weiterLink(pfad, amPc);
+  if (!adresse) {
+    return [element('p', `Kein Knopf: In projekte.md steht für dieses Projekt kein gültiger Ordner direkt unter ${ORDNER_WURZEL}.`, 'warnung')];
+  }
+  const ordner = element('p', 'Ordner: ');
+  ordner.append(element('code', pfad));
+  const teile = [element('p', `KI: ${KI_NAME}`), ordner, element('p', amPc ? HINWEIS.pc : HINWEIS.handy)];
+  if (!amPc) {
+    const kurz = element('p');
+    kurz.append(element('code', pfad.slice(ORDNER_WURZEL.length + 1)));
+    teile.push(kurz);
+  }
+  // Ohne neuen Tab: Die App übernimmt die Adresse, die Seite bleibt stehen.
+  return [...teile, verweis('Weiterarbeiten', adresse, 'knopf')];
+}
+
 function weiterarbeiten({ pfad }) {
-  const inhalt = weiterText(pfad);
+  const inhalt = kopierText(pfad);
   const rueckmeldung = element('p');
   rueckmeldung.setAttribute('role', 'status');
-  const taste = element('button', 'Weiterarbeiten');
+  const taste = element('button', 'Text kopieren');
   taste.type = 'button';
   taste.addEventListener('click', async () => {
     try {
@@ -140,11 +160,9 @@ function weiterarbeiten({ pfad }) {
       rueckmeldung.textContent = 'Kopieren ging nicht. Bitte den Text markieren.';
     }
   });
-  const abschnitt = block('Zum Weiterarbeiten', element('pre', inhalt), taste, rueckmeldung);
+  const abschnitt = block('Zum Weiterarbeiten', ...zurKi(pfad),
+    element('p', 'Oder den Text kopieren:'), element('pre', inhalt), taste, rueckmeldung);
   abschnitt.classList.add('weiter');
-  if (!istOrdner(pfad)) {
-    abschnitt.append(element('p', 'In projekte.md fehlt für dieses Projekt ein gültiger Ordner auf dem PC.', 'warnung'));
-  }
   return abschnitt;
 }
 

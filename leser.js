@@ -396,12 +396,14 @@ export function fehlendes(text) {
   ].filter(([, wert]) => !wert).map(([name]) => name);
 }
 
-// Der Text wird in eine KI eingefügt, und projekte.md ist fremder Text. Deshalb streng: keine Leerzeichen,
-// keine Punkte, höchstens sechs kurze Ordner mit je höchstens zwei Trennstrichen. Sonst bleibt der Ordner weg.
-const ORDNER = /^[A-Za-z]:(?:\\(?=[^\\]{1,30}(?:\\|$))[A-Za-z0-9ÄÖÜäöüß]+(?:[_-][A-Za-z0-9ÄÖÜäöüß]+){0,2}){1,6}\\?$/;
-export const istOrdner = pfad => typeof pfad === 'string' && pfad.length <= 100 && ORDNER.test(pfad);
-export const weiterText = pfad =>
-  `${istOrdner(pfad) ? `Öffne den Projektordner "${pfad}".\n` : ''}Lies STAND.md und mach weiter.`;
+// projekte.md ist fremder Text: Jeder Lieferschlüssel kann sie ändern. Deshalb gilt nur genau ein Ordner direkt
+// unter der Wurzel, ohne Umlaute, Leerzeichen und Punkte (Entscheidung 010). Sonst gibt es keinen Link.
+export const ORDNER_WURZEL = 'E:\\Software_Projekte';
+const ORDNER = /^E:\\Software_Projekte\\(?=[^\\]{1,30}$)[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+){0,2}$/;
+export const istOrdner = pfad => typeof pfad === 'string' && ORDNER.test(pfad);
+
+// Als PC gilt nur ein Browser, der Windows meldet. Ein iPad gibt sich sonst als Mac aus.
+export const istPc = kennung => /\bWindows NT\b/.test(kennung ?? '');
 
 // Ganze Kalendertage seit "Stand vom", erst ab dem achten Tag, sonst null.
 export function alterInTagen(text, jetzt = new Date()) {
