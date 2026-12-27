@@ -35,7 +35,7 @@ function verweis(text, ziel, klasse = '') {
 }
 
 // Oben, damit man ohne Scrollen sieht, was wartet. Weiß die App es nicht, sagt sie nicht "nichts" (B-058).
-function kasten({ wartend, unklar, nichtKopiert, gestoert }) {
+function kasten({ wartend, unklar, nichtKopiert, teilweise, gestoert }) {
   const abschnitt = element('section', '', 'wartet');
   const sicher = !(unklar.length || nichtKopiert.length || gestoert.length);
   abschnitt.append(element('h2', wartend.length ? 'Wartet auf dich'
@@ -53,6 +53,9 @@ function kasten({ wartend, unklar, nichtKopiert, gestoert }) {
   }
   if (unklar.length) abschnitt.append(element('p', `Nicht erkennbar bei: ${namen(unklar)}`, 'warnung'));
   if (nichtKopiert.length) abschnitt.append(element('p', `Nicht kopiert bei: ${namen(nichtKopiert)}`, 'warnung'));
+  if (teilweise.length) {
+    abschnitt.append(element('p', `Stand kopiert, aber nicht alle Pakete oder das Backlog bei: ${namen(teilweise)}`, 'warnung'));
+  }
   if (gestoert.length) abschnitt.append(element('p', `Kopieren gestört bei: ${namen(gestoert)}`, 'warnung'));
   return abschnitt;
 }
@@ -145,6 +148,152 @@ function weiterarbeiten({ pfad }) {
   return abschnitt;
 }
 
+export const backlogAnker = p => `${anker(p)}/backlog`;
+
+const OHNE_BACKLOG = 'Für dieses Projekt fehlt das Backlog (backlog.md).';
+
+function zumBacklog(p) {
+  const b = p.backlog;
+  if (!b) return block('Backlog', element('p', OHNE_BACKLOG, 'warnung'));
+  const offen = `${b.entscheiden.length} zu entscheiden${b.sonst.length ? `, ${b.sonst.length} nicht zugeordnet` : ''}`;
+  return block('Backlog', verweis(`Backlog ansehen: ${offen}`, backlogAnker(p), 'knopf'));
+}
+
+export const paketeAnker = p => `${anker(p)}/pakete`;
+// Nur die Nummer steht in der Adresse. Haben zwei Dateien dieselbe, zählt die Stelle dahinter.
+export function paketAnker(p, paket) {
+  const gleiche = p.pakete.filter(x => x.nr === paket.nr);
+  return `${anker(p)}/paket/${paket.nr}${gleiche.length > 1 ? `-${gleiche.indexOf(paket) + 1}` : ''}`;
+}
+
+// Eine Nummer steht nie allein.
+const paketName = ({ nr, titel }) => `Paket ${nr}: ${titel || 'Titel fehlt'}`;
+const OHNE_PAKETE = 'Für dieses Projekt sind keine Pakete (plan/NNN-titel.md) kopiert.';
+
+function zuDenPaketen(p) {
+  if (!p.pakete.length) return block('Pakete', element('p', OHNE_PAKETE, 'warnung'));
+  const fertig = p.pakete.filter(x => x.fertig).length;
+  const luecken = p.pakete.filter(x => x.fehlt.length);
+  return block('Pakete', verweis(`Pakete ansehen: ${fertig} von ${p.pakete.length} fertig`, paketeAnker(p), 'knopf'),
+    ...(luecken.length ? [element('p', `Angaben fehlen bei ${luecken.length === 1 ? 'einem Paket' : `${luecken.length} Paketen`}:`, 'warnung'),
+      aufzaehlung(luecken.map(x => `${paketName(x)} (${x.fehlt.join(', ')})`))] : []));
+}
+
+export function zeigePakete(ziel, p) {
+  const abschnitt = element('section', '', 'projekt');
+  abschnitt.append(element('h2', `${p.name}: Pakete`));
+  // Wurde beim Kopieren etwas zurückgehalten, fehlt hier vielleicht ein Paket oder es ist alt.
+  if (p.kopie?.grund) abschnitt.append(element('p', p.kopie.grund, 'warnung'));
+  if (!p.pakete.length) abschnitt.append(element('p', OHNE_PAKETE, 'warnung'));
+  else {
+    const liste = element('ul', '', 'pakete');
+    liste.append(...p.pakete.map(paket => {
+      const zeile = element('li');
+      const link = verweis('', paketAnker(p, paket));
+      link.append(element('strong', paketName(paket)), element('span', `Stand: ${paket.stand || 'fehlt'}`),
+        element('span', paket.nutzen || 'Nutzen fehlt'));
+      zeile.append(link);
+      if (paket.fehlt.length) zeile.append(element('p', `Im Paket fehlt: ${paket.fehlt.join(', ')}`, 'warnung'));
+      return zeile;
+    }));
+    abschnitt.append(liste);
+  }
+  ziel.replaceChildren(verweis('Zurück zum Projekt', anker(p), 'zurueck'), abschnitt);
+}
+
+// Erfüllt oder offen steht als Wort da, nicht nur als Zeichen.
+function pruefliste(eintraege) {
+  const liste = element('ul', '', 'kriterien');
+  liste.append(...eintraege.map(({ offen, text }) => {
+    const zeile = element('li');
+    if (offen !== null) zeile.append(element('strong', offen ? 'noch offen' : 'erfüllt', offen ? 'offen' : 'erfuellt'), ' ');
+    zeile.append(text);
+    return zeile;
+  }));
+  return liste;
+}
+
+function ausDemBacklog(p, { herkunft, herkunftText, fehlt }) {
+  if (fehlt.includes('Backlog')) return [element('p', 'Im Paket fehlt die Angabe zum Backlog.', 'warnung')];
+  const titel = nr => p.backlog?.titel.get(nr)
+    ?? (p.backlog ? '(im Backlog nicht gefunden)' : '(Titel unbekannt, das Backlog fehlt)');
+  const teile = herkunft.length
+    ? [aufzaehlung(herkunft.map(({ nr, zusatz }) => `${nr} · ${titel(nr)}${zusatz ? ` (${zusatz})` : ''}`))] : [];
+  if (herkunftText) teile.push(element('p', `Im Paket steht: ${herkunftText}`));
+  return teile.length ? teile : [element('p', 'Aus keinem Backlog-Eintrag.')];
+}
+
+export function zeigePaket(ziel, p, paket) {
+  const abschnitt = element('section', '', 'projekt paket');
+  abschnitt.append(element('p', p.name), element('h2', paketName(paket)), element('p', `Stand: ${paket.stand || 'fehlt'}`));
+  if (p.kopie?.grund) abschnitt.append(element('p', p.kopie.grund, 'warnung'));
+  if (paket.fehlt.length) abschnitt.append(element('p', `Im Paket fehlt: ${paket.fehlt.join(', ')}`, 'warnung'));
+  const pruefer = paket.runden.map(({ kopf, fazit }) => {
+    const runde = element('div', '', 'runde');
+    if (kopf) runde.append(element('p', kopf, 'ergebnis'));
+    runde.append(element('p', fazit ? `Fazit: ${fazit}` : 'Ohne Fazit.'));
+    return runde;
+  });
+  if (!pruefer.length) pruefer.push(...(paket.pruefText.length ? fliesstext(paket.pruefText) : [element('p', 'noch nichts')]));
+  const ganz = element('details');
+  ganz.append(element('summary', 'Ganzes Paket zeigen'), element('pre', paket.text));
+  abschnitt.append(
+    block('Was es bringt', element('p', paket.nutzen || 'Nutzen fehlt'), ...fliesstext(paket.ziel)),
+    block('So prüfst du es', paket.kriterien.length ? pruefliste(paket.kriterien) : element('p', 'Keine Kriterien zu finden.', 'warnung'),
+      ...(paket.selbst.length ? [element('p', 'Was du selbst tust:'), ...fliesstext(paket.selbst)] : [])),
+    block('Was der Prüfer sagt', ...pruefer),
+    block('Aus dem Backlog', ...ausDemBacklog(p, paket)),
+    ganz,
+  );
+  ziel.replaceChildren(verweis('Zurück zu den Paketen', paketeAnker(p), 'zurueck'), abschnitt);
+}
+
+// Die Beschreibung ist zugeklappt, damit die Liste überschaubar bleibt.
+function eintrag({ nr, titel, rest, prio }) {
+  const zeile = element('li');
+  const kurz = `${nr} · ${titel}`;
+  if (!rest && !prio) {
+    zeile.textContent = kurz;
+    return zeile;
+  }
+  const mehr = element('details');
+  mehr.append(element('summary', kurz), ...(rest ? [element('p', rest)] : []), ...(prio ? [element('p', `Priorität: ${prio}`)] : []));
+  zeile.append(mehr);
+  return zeile;
+}
+
+function gruppe(titel, zeilen, offen = false) {
+  const abschnitt = element('details', '', 'gruppe');
+  abschnitt.open = offen;
+  const kopf = element('summary');
+  kopf.append(element('h3', `${titel} (${zeilen.length})`));
+  const liste = element('ul');
+  liste.append(...zeilen);
+  abschnitt.append(kopf, zeilen.length ? liste : element('p', 'nichts'));
+  return abschnitt;
+}
+
+export function zeigeBacklog(ziel, p) {
+  const abschnitt = element('section', '', 'projekt backlog');
+  abschnitt.append(element('h2', `${p.name}: Backlog`));
+  // Wurde beim Kopieren etwas zurückgehalten, kann das Backlog hier alt sein.
+  if (p.kopie?.grund) abschnitt.append(element('p', p.kopie.grund, 'warnung'));
+  const b = p.backlog;
+  if (!b) abschnitt.append(element('p', OHNE_BACKLOG, 'warnung'));
+  else {
+    if (b.ohneTabelle) abschnitt.append(element('p', 'In backlog.md ist keine Tabelle in der Form des Leitstands zu finden.', 'warnung'));
+    abschnitt.append(
+      element('p', `${b.anzahl} Einträge in der Datei`),
+      gruppe('Zu entscheiden', b.entscheiden.map(eintrag), true),
+      ...(b.sonst.length ? [gruppe('Nicht zugeordnet', b.sonst.map(text => element('li', text)), true)] : []),
+      gruppe('Später', b.spaeter.map(eintrag)),
+      gruppe('Schon Paket', b.paket.map(eintrag)),
+      gruppe('Verworfen', b.verworfen.map(eintrag)),
+    );
+  }
+  ziel.replaceChildren(verweis('Zurück zum Projekt', anker(p), 'zurueck'), abschnitt);
+}
+
 export function zeigeProjekt(ziel, p) {
   const abschnitt = element('section', '', 'projekt');
   abschnitt.append(element('h2', p.name), ...angaben(p));
@@ -155,6 +304,8 @@ export function zeigeProjekt(ziel, p) {
     abschnitt.append(
       block('Nächster Schritt', ...(p.schritt.length ? fliesstext(p.schritt) : [fehlt('Der Abschnitt "Nächster Schritt"')])),
       weiterarbeiten(p),
+      zuDenPaketen(p),
+      zumBacklog(p),
       punktliste('Ausprobieren', p.gruppen.ausprobieren, 'Die Zeile "Ausprobieren"'),
       punktliste('Entscheiden', p.gruppen.entscheiden, 'Die Zeile "Entscheiden"'),
       ...(p.gruppen.sonst.length ? [block('Nicht zugeordnet',
@@ -163,7 +314,7 @@ export function zeigeProjekt(ziel, p) {
       ganz,
     );
   } else {
-    abschnitt.append(element('p', 'Die Datei STAND.md fehlt.', 'warnung'), weiterarbeiten(p));
+    abschnitt.append(element('p', 'Die Datei STAND.md fehlt.', 'warnung'), weiterarbeiten(p), zuDenPaketen(p), zumBacklog(p));
   }
   ziel.replaceChildren(verweis('Zurück zu den Projekten', '#', 'zurueck'), abschnitt);
 }

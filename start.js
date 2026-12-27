@@ -1,6 +1,6 @@
 import { holeDateien, fehlertext, liesSchluessel, merkeSchluessel, entferneSchluessel } from './zugang.js';
 import { uebersicht } from './leser.js';
-import { zeigeUebersicht, zeigeProjekt, anker } from './ansicht.js';
+import { zeigeUebersicht, zeigeProjekt, zeigeBacklog, zeigePakete, zeigePaket, anker, backlogAnker, paketeAnker, paketAnker } from './ansicht.js';
 
 const finde = id => document.getElementById(id);
 const eingabe = finde('eingabe');
@@ -53,7 +53,14 @@ async function lade() {
 function zeichne() {
   if (!daten) return;
   const gewaehlt = daten.projekte.find(p => anker(p) === location.hash);
+  const mitBacklog = daten.projekte.find(p => backlogAnker(p) === location.hash);
+  const mitPaketen = daten.projekte.find(p => paketeAnker(p) === location.hash);
+  const [mitPaket, paket] = daten.projekte.flatMap(p => p.pakete.map(x => [p, x]))
+    .find(([p, x]) => paketAnker(p, x) === location.hash) ?? [];
   if (gewaehlt) zeigeProjekt(stand, gewaehlt);
+  else if (mitBacklog) zeigeBacklog(stand, mitBacklog);
+  else if (mitPaketen) zeigePakete(stand, mitPaketen);
+  else if (paket) zeigePaket(stand, mitPaket, paket);
   else zeigeUebersicht(stand, daten);
   window.scrollTo(0, 0);
 }

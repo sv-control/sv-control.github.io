@@ -177,10 +177,12 @@ export function gruppen(text) {
 }
 
 // Ein ganzer Abschnitt als Absätze ('p') und Listenpunkte ('ul', 'ol').
-export function teile(text, titel) {
+export const teile = (text, titel) => teileAus(zeilenUnter(text, titel));
+
+function teileAus(zeilen) {
   const liste = [];
   let offen = null; // nimmt Folgezeilen auf
-  for (const zeile of zeilenUnter(text, titel)) {
+  for (const zeile of zeilen) {
     const treffer = PUNKT.exec(zeile);
     const inhalt = ohneZeichen(treffer ? treffer[3] ?? '' : zeile.replace(/^#+[ \t]+/, ''));
     if (!inhalt) offen = null;
@@ -210,6 +212,174 @@ export function risiken(text) {
     else liste.push(inhalt);
   }
   return liste.filter(zaehlt);
+}
+
+// Backlog in vier Gruppen. Jede Zeile der Tabelle zählt; was nicht passt, steht in "sonst" und fehlt nicht.
+const GRUPPEN = [
+  ['entscheiden', /^offen$/i],
+  ['spaeter', /^später$/i],
+  ['verworfen', /^verworfen$/i],
+  ['paket', /^Paket +\d{3}(?:(?: *,| +und) *(?:Paket +)?\d{3})*$/i],
+];
+const TRENNZEILE = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+$/;
+// "\|" ist ein Strich im Text, keine Spaltengrenze.
+// Beginnt eine Zeile mit einer Nummer, auch als Überschrift, Zitat, Punkt oder Kästchen, darf sie nicht fehlen (B-075).
+const NUMMER = /^(?:(?:#|>|[-*+|]|\d+[.)]|\[[ xX]?\])[ \t]*)*[*_`~[(]*B-\d/;
+const spalten = zeile => zeile.replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(z => z.replaceAll('\\|', '|').trim());
+
+export function leseBacklog(text) {
+  // "titel": Nummer zu Titel, aus allen Gruppen. Daraus holt die Paketseite den Titel eines Eintrags.
+  const backlog = { entscheiden: [], spaeter: [], paket: [], verworfen: [], sonst: [], titel: new Map(), ohneTabelle: true };
+  const zeilen = text.split(/\r?\n/).map(z => z.trim());
+  let kopf = null; // Stellen der Spalten in der laufenden Tabelle
+  let inEintraegen = false;
+  zeilen.forEach((zeile, i) => {
+    if (zeile.startsWith('|')) {
+      if (TRENNZEILE.test(zeile)) return;
+      const zellen = spalten(zeile);
+      if (TRENNZEILE.test(zeilen[i + 1] ?? '') && !NUMMER.test(zeile)) {
+        const stelle = anfang => zellen.findIndex(z => ohneZeichen(z).toLowerCase().startsWith(anfang));
+        kopf = { zahl: zellen.length, nr: stelle('nr'), text: stelle('beschreibung'), prio: stelle('priorität'), wahl: stelle('entscheidung') };
+        if (kopf.nr >= 0 && kopf.text >= 0 && kopf.wahl >= 0) backlog.ohneTabelle = false;
+        else kopf = null;
+        return;
+      }
+      const roh = ohneZeichen(zellen.filter(Boolean).join(' · '));
+      if (zellen.length !== kopf?.zahl) return void backlog.sonst.push(roh);
+      const nr = ohneZeichen(zellen[kopf.nr]);
+      // Der fette Kurztitel, sonst der erste Satz.
+      const [, fett, satz, danach = ''] = /^(?:\*\*(.+?)\*\*|(.*?[.!?](?=\s|$)|.+))\s*(.*)$/.exec(zellen[kopf.text]) ?? [];
+      const titel = ohneZeichen(fett ?? satz ?? '').replace(/\.$/, '');
+      if (!/^B-\d+$/.test(nr) || !titel) return void backlog.sonst.push(roh);
+      backlog.titel.set(nr, titel);
+      const wahl = ohneZeichen(zellen[kopf.wahl]);
+      // Ein Zusatz in Klammern ändert die Entscheidung nicht.
+      const gruppe = GRUPPEN.find(([, muster]) => muster.test(wahl.replace(/\s*\([^()]*\)$/, '')))?.[0];
+      if (!gruppe) return void backlog.sonst.push(`${nr} · ${titel} (Entscheidung: ${wahl || 'leer'})`);
+      backlog[gruppe].push({ nr, titel, rest: ohneZeichen(danach), prio: ohneZeichen(zellen[kopf.prio] ?? '') });
+    } else if (NUMMER.test(zeile)) {
+      backlog.sonst.push(ohneZeichen(zeile.replace(/^(?:(?:#+|>|[-*+]|\d+[.)]|\[[ xX]?\])[ \t]+)+/, '')));
+    } else if (/^##?[ \t]/.test(zeile)) {
+      inEintraegen = /^##[ \t]+Einträge/.test(zeile);
+      kopf = null;
+    } else if (zeile && !zeile.startsWith('#') && inEintraegen) {
+      backlog.sonst.push(ohneZeichen(zeile.replace(/^(?:[-*+]|\d+[.)])[ \t]+/, '')));
+    }
+  });
+  backlog.anzahl = [...GRUPPEN.map(([name]) => name), 'sonst'].reduce((summe, name) => summe + backlog[name].length, 0);
+  return backlog;
+}
+
+// Ab hier die Pakete (Paket 019). Aus dem Lager zählen nur Dateien mit dreistelliger Nummer.
+const PAKETDATEI = /^(\d{3})-.*\.md$/;
+const PLATZHALTER = /^<(?:Titel|ein |B-Nummern)/;
+
+// Kopf vor der ersten Zwischenüberschrift und die Abschnitte ab "##". In Codeblöcken zählt keine Überschrift.
+function zerlege(text) {
+  const kopf = [];
+  const abschnitte = [];
+  let code = false;
+  for (const zeile of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (/^[ \t]*```/.test(zeile)) code = !code;
+    const titel = !code && /^##[ \t]+(.*)$/.exec(zeile);
+    if (titel) abschnitte.push({ titel: titel[1].trim(), zeilen: [] });
+    else (abschnitte.at(-1)?.zeilen ?? kopf).push(zeile);
+  }
+  return { kopf, unter: anfang => abschnitte.filter(a => a.titel.startsWith(anfang)).flatMap(a => a.zeilen) };
+}
+
+// Eine Angabe im Kopf, mit eingerückten Folgezeilen. Ein Platzhalter aus der Vorlage zählt nicht.
+function kopfwert(kopf, name) {
+  const muster = new RegExp(String.raw`^(?:\*\*)?${name}:(?:\*\*)?(?:[ \t]+(.*))?$`);
+  const start = kopf.findIndex(z => muster.test(z));
+  if (start < 0) return '';
+  let wert = muster.exec(kopf[start])[1] ?? '';
+  for (let i = start + 1; /^[ \t]+\S/.test(kopf[i] ?? ''); i++) wert += ` ${kopf[i].trim()}`;
+  wert = ohneZeichen(wert);
+  return PLATZHALTER.test(wert) ? '' : wert;
+}
+
+// Kästchen mit ihren Folgezeilen. "offen: null" ist Text ohne Kästchen, er wird trotzdem gezeigt.
+function kriterien(zeilen) {
+  const liste = [];
+  let offen = null;
+  for (const zeile of zeilen) {
+    const haken = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\](.*)$/.exec(zeile);
+    const inhalt = ohneZeichen(haken ? haken[2] : zeile.replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/, ''));
+    if (haken) {
+      offen = inhalt ? { offen: haken[1] === ' ', text: inhalt } : null;
+      if (offen) liste.push(offen);
+    } else if (!inhalt) continue;
+    else if (offen && /^[ \t]/.test(zeile)) offen.text += ` ${inhalt}`;
+    else {
+      offen = { offen: null, text: inhalt };
+      liste.push(offen);
+    }
+  }
+  return liste;
+}
+
+// Je Prüfrunde die Zeile mit dem Ergebnis und das Fazit, in der Reihenfolge der Datei.
+function runden(zeilen) {
+  const liste = [];
+  let zwischen = ''; // letzte "###"-Überschrift
+  let fazit = null; // die Runde, deren Fazit gerade weiterläuft
+  for (const zeile of zeilen) {
+    const inhalt = ohneZeichen(zeile);
+    const ueber = /^###+[ \t]+(.*)$/.exec(zeile);
+    const beginn = /^Fazit:[ \t]*(.*)$/.exec(inhalt);
+    if (!inhalt || ueber || /^(?:[-*+]|\d+[.)])[ \t]|^\|/.test(inhalt)) {
+      fazit = null;
+      if (ueber) zwischen = ohneZeichen(ueber[1]);
+    } else if (/\bRunde \d+\b.*:[ \t]*(?:fertig|zurück)\b(?![ \t]*\|)/.test(inhalt)) {
+      liste.push({ kopf: inhalt, fazit: '' });
+      fazit = null;
+    } else if (beginn) {
+      if (beginn[1].startsWith('<')) continue;
+      if (!liste.length || liste.at(-1).fazit) liste.push({ kopf: zwischen, fazit: '' });
+      fazit = liste.at(-1);
+      fazit.fazit = beginn[1];
+    } else if (fazit) fazit.fazit += ` ${inhalt}`;
+  }
+  return liste;
+}
+
+export function lesePaket(datei, text) {
+  const { kopf, unter } = zerlege(text);
+  const ueberschrift = kopf.map(z => /^#[ \t]+(?:Paket[ \t]+(?:\d+|NNN)[ \t]*[:–-]?)?(.*)$/.exec(z)).find(Boolean);
+  const roh = ohneZeichen(ueberschrift?.[1] ?? '');
+  const titel = PLATZHALTER.test(roh) ? '' : roh;
+  const nutzen = kopfwert(kopf, 'Nutzen');
+  const standRoh = kopfwert(kopf, 'Stand');
+  const stand = standRoh.includes('|') ? '' : standRoh;
+  const fertig = /^fertig\b/i.test(stand);
+  const backlog = kopfwert(kopf, 'Backlog');
+  const herkunft = [...backlog.matchAll(/(B-\d+)(?:[ \t]*\(([^()]*)\))?/g)].map(([, nr, zusatz = '']) => ({ nr, zusatz }));
+  // Steht außer Nummern noch etwas da ("bis", ein Satz), wird die Angabe zusätzlich im Wortlaut gezeigt.
+  const rest = backlog.replace(/B-\d+(?:[ \t]*\([^()]*\))?/g, '').replace(/[,;.\s]|\bund\b/g, '');
+  const herkunftText = rest && !/^keine\b/i.test(backlog) ? backlog : '';
+  const liste = kriterien(unter('Akzeptanzkriterien'));
+  const pruefung = unter('Prüfung');
+  const geprueft = runden(pruefung);
+  // Passt die Prüfung in keine Runde, wird der Abschnitt gezeigt, wie er ist. Die leere Vorlage zählt nicht.
+  const pruefText = geprueft.length ? [] : teileAus(pruefung.filter(z => !/JJJJ|<ein |<Mangel/.test(z)));
+  const fehlt = [
+    ['Titel', titel], ['Nutzen', nutzen], ['Stand', stand], ['Backlog', backlog],
+    ['Akzeptanzkriterien', liste.some(k => k.offen !== null)],
+    ['Prüfung', !fertig || geprueft.length || pruefText.length],
+  ].filter(([, wert]) => !wert).map(([name]) => name);
+  return {
+    nr: PAKETDATEI.exec(datei)[1], titel, nutzen, stand, fertig, ziel: teileAus(unter('Ziel')), kriterien: liste,
+    selbst: teileAus(unter('Was du selbst tust')), runden: geprueft, pruefText, herkunft, herkunftText, fehlt, text,
+  };
+}
+
+function pakete(dateien, ordner) {
+  const vorne = `${ordner}/`;
+  return [...dateien.keys()]
+    .filter(pfad => pfad.startsWith(vorne) && PAKETDATEI.test(pfad.slice(vorne.length)) && !pfad.slice(vorne.length).includes('/'))
+    .sort()
+    .map(pfad => lesePaket(pfad.slice(vorne.length), dateien.get(pfad)));
 }
 
 // Was die Leitstand-Form verlangt und in diesem Stand nicht zu finden ist.
@@ -248,8 +418,11 @@ export function uebersicht(dateien, jetzt = new Date()) {
     const text = dateien.get(`${ordner}/STAND.md`) ?? null;
     const kopie = dateien.get(`${ordner}/kopie.json`);
     const inhalt = text ?? '';
+    const backlog = dateien.get(`${ordner}/backlog.md`);
     return {
       name, ordner, pfad, text,
+      backlog: backlog === undefined ? null : leseBacklog(backlog),
+      pakete: pakete(dateien, ordner),
       gruppen: gruppen(inhalt),
       risiken: risiken(inhalt),
       schritt: teile(inhalt, 'Nächster Schritt'),
@@ -270,7 +443,9 @@ export function uebersicht(dateien, jetzt = new Date()) {
     projekte, hinweis, beispiel: sindBeispieldaten(liste),
     wartend: projekte.filter(p => p.signal === 'gelb'),
     unklar: projekte.filter(p => p.signal === 'unbekannt'),
-    nichtKopiert: projekte.filter(p => p.kopie?.grund),
+    // STAND.md steht im Grund immer vorn. Beginnt er mit "plan/", ist der Stand frisch (B-073).
+    nichtKopiert: projekte.filter(p => p.kopie?.grund && !p.kopie.grund.startsWith('plan/')),
+    teilweise: projekte.filter(p => p.kopie?.grund.startsWith('plan/')),
     gestoert: projekte.filter(p => p.gestoertSeit !== null),
   };
 }
