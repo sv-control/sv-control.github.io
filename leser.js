@@ -53,10 +53,13 @@ export function tageOhneLebenszeichen(text, jetzt = new Date()) {
 }
 
 // Die Seite des Kopierauftrags bei GitHub. Die Projektliste ist fremder Text: nur "Konto/Repo" wird zum Link.
+// null: keine Angabe, also kein Knopf. gueltig false: nicht diese Form, die App sagt es und verlinkt nichts.
 export function auftragsLink(repo) {
-  const treffer = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/([A-Za-z0-9._-]{1,100})$/.exec(repo ?? '');
-  if (!treffer || treffer[1] === '.' || treffer[1] === '..') return null;
-  return `https://github.com/${repo}/actions/workflows/kopieren.yml`;
+  if (!repo) return null;
+  const treffer = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/([A-Za-z0-9._-]{1,100})$/.exec(repo);
+  if (!treffer || treffer[1] === '.' || treffer[1] === '..') return { gueltig: false };
+  const adresse = `https://github.com/${repo}/actions/workflows/kopieren.yml`;
+  return { gueltig: true, adresse, server: new URL(adresse).hostname };
 }
 
 const zwei = zahl => String(zahl).padStart(2, '0');
@@ -409,6 +412,9 @@ export const istOrdner = pfad => typeof pfad === 'string' && ORDNER.test(pfad);
 const HTTPS = /^https:\/\/(?!.*xn--)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?:\/[A-Za-z0-9._~\/-]*)?$/;
 const LOKAL = /^http:\/\/localhost(?::([1-9]\d{3,4}))?(?:\/[A-Za-z0-9._~\/-]*)?$/;
 
+// Der Router des CEO. Andere Namen, die ins Heimnetz zeigen, erkennt die App nicht (Entscheidung 010).
+const ROUTER = /(^|\.)fritz\.box$/;
+
 // Gegenprobe: Der Browser darf an der Adresse nichts umbauen, sonst zeigt die App etwas anderes, als er öffnet.
 function unveraendert(adresse) {
   try {
@@ -426,7 +432,9 @@ export function programm(adresse, erreichbar) {
   const gueltig = adresse.length <= 200 && (lokal || HTTPS.test(adresse)) && unveraendert(adresse)
     && (erreichbar === 'überall' || erreichbar === 'nur am PC');
   if (!gueltig) return { gueltig };
-  return { gueltig, adresse, server: new URL(adresse).hostname, lokal, nurPc: lokal || erreichbar === 'nur am PC' };
+  const server = new URL(adresse).hostname;
+  if (ROUTER.test(server)) return { gueltig: false, router: true };
+  return { gueltig, adresse, server, lokal, nurPc: lokal || erreichbar === 'nur am PC' };
 }
 
 // Als PC gilt nur ein Browser, der Windows meldet. Ein iPad gibt sich sonst als Mac aus.

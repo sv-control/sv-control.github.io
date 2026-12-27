@@ -9,13 +9,6 @@ function element(art, text = '', klasse = '') {
   return e;
 }
 
-// Öffnet nur die Seite bei GitHub. Gestartet wird dort von Hand, die App selbst startet nichts.
-function knopf(adresse) {
-  const link = element('a', 'Jetzt kopieren');
-  Object.assign(link, { href: adresse, target: '_blank', rel: 'noopener noreferrer', className: 'knopf' });
-  return link;
-}
-
 const SIGNALE = {
   gelb: 'Wartet auf: dich',
   gruen: 'Wartet auf: KI',
@@ -61,6 +54,32 @@ function kasten({ wartend, unklar, nichtKopiert, teilweise, gestoert }) {
   return abschnitt;
 }
 
+// Das Ziel steht vor dem Klick als Text da: erst der Servername, darunter die ganze Adresse (Entscheidung 010).
+function zielAngabe({ server, adresse }) {
+  const ziel = element('p');
+  ziel.append(element('code', adresse, 'adresse'));
+  return [element('p', server, 'server'), ziel];
+}
+
+// Ein Knopf, der in einem neuen Tab öffnet. Angezeigte und geöffnete Adresse kommen aus demselben Wert.
+function nachAussen(text, adresse) {
+  const link = verweis(text, adresse, 'knopf');
+  Object.assign(link, { target: '_blank', rel: 'noopener noreferrer' });
+  return link;
+}
+
+// Öffnet nur die Seite bei GitHub. Gestartet wird dort von Hand, die App selbst startet nichts.
+function jetztKopieren({ auftrag }) {
+  if (!auftrag) return [];
+  if (!auftrag.gueltig) {
+    return [element('p', 'Kein Knopf "Jetzt kopieren": In projekte.md braucht dieses Projekt bei "Repo bei GitHub" '
+      + 'eine Angabe in der Form "Konto/Repo".', 'warnung')];
+  }
+  const abschnitt = element('div', '', 'auftrag');
+  abschnitt.append(...zielAngabe(auftrag), nachAussen('Jetzt kopieren', auftrag.adresse));
+  return [abschnitt];
+}
+
 // Signal, Warnungen und Datum: auf der Startseite und auf der Projektseite gleich.
 function angaben({ text, datum, kopie, gestoertSeit, signal, alter }) {
   const teile = [];
@@ -86,7 +105,7 @@ function karte(p) {
   if (p.punkte.ausprobieren || p.punkte.entscheiden) abschnitt.append(element('p', anzahl(p.punkte)));
   if (p.gruppen.sonst.length) abschnitt.append(element('p', 'Etwas unter "Für den CEO" ist nicht zugeordnet.', 'warnung'));
   if (p.fehlt.length) abschnitt.append(element('p', `In STAND.md fehlt: ${p.fehlt.join(', ')}`, 'warnung'));
-  if (p.auftrag) abschnitt.append(knopf(p.auftrag));
+  abschnitt.append(...jetztKopieren(p));
   return abschnitt;
 }
 
@@ -165,27 +184,29 @@ function zumKopieren(inhalt) {
 
 function weiterarbeiten({ pfad }) {
   const abschnitt = block('Zum Weiterarbeiten', ...zurKi(pfad),
-    element('p', 'Oder den Text kopieren:'), ...zumKopieren(kopierText(pfad)));
+    ...zumKopieren(kopierText(pfad)));
+  // "Oder" nur, wenn darüber ein Knopf steht.
+  const mitKnopf = abschnitt.querySelector('.knopf') !== null;
+  abschnitt.querySelector('pre').before(element('p', mitKnopf ? 'Oder den Text kopieren:' : 'Den Text kopieren:'));
   abschnitt.classList.add('weiter');
   return abschnitt;
 }
 
-// Das Ziel steht vor dem Klick als Text da: erst der Servername, darunter die ganze Adresse (Entscheidung 010).
 function oeffnen({ programm }) {
   if (!programm) return [];
-  const { gueltig, adresse, server, lokal, nurPc } = programm;
+  const { gueltig, router, adresse, server, lokal, nurPc } = programm;
   let inhalt;
-  if (!gueltig) {
+  if (router) {
+    inhalt = [element('p', 'Kein Knopf: Die Adresse in projekte.md führt zu deinem Router (fritz.box). '
+      + 'Solche Adressen öffnet die App nicht.', 'warnung')];
+  } else if (!gueltig) {
     inhalt = [element('p', 'Kein Knopf: In projekte.md braucht dieses Projekt eine Adresse mit https oder http://localhost '
       + 'und bei "Erreichbar" den Wert "überall" oder "nur am PC".', 'warnung')];
   } else if (nurPc && !istPc(navigator.userAgent)) {
     inhalt = [element('p', 'Das geht nur am PC.')];
   } else {
-    const ziel = element('p');
-    ziel.append(element('code', adresse, 'adresse'));
-    const link = verweis('Öffnen', adresse, 'knopf');
-    Object.assign(link, { target: '_blank', rel: 'noopener noreferrer' });
-    inhalt = [element('p', server, 'server'), ziel, ...(lokal ? [element('p', 'Das Programm muss am PC laufen.')] : []), link];
+    inhalt = [...zielAngabe({ server, adresse }), ...(lokal ? [element('p', 'Das Programm muss am PC laufen.')] : []),
+      nachAussen('Öffnen', adresse)];
   }
   const abschnitt = block('Das fertige Programm', ...inhalt);
   abschnitt.classList.add('programm');
@@ -341,7 +362,7 @@ export function zeigeBacklog(ziel, p) {
 export function zeigeProjekt(ziel, p) {
   const abschnitt = element('section', '', 'projekt');
   abschnitt.append(element('h2', p.name), ...angaben(p));
-  if (p.auftrag) abschnitt.append(knopf(p.auftrag));
+  abschnitt.append(...jetztKopieren(p));
   if (p.text !== null) {
     const ganz = element('details');
     ganz.append(element('summary', 'Ganzen Stand zeigen'), element('pre', p.text));
