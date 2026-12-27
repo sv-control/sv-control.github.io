@@ -277,8 +277,14 @@ a {
   line-height: 1.25rem;
 }
 
+/* So hoch wie ein Knopf (44 Punkt), sieht aber weiter leise aus. */
 .idee summary {
-  padding: 0.5rem 0 0;
+  padding: 0.75rem 0;
+}
+
+/* Zugeklappt reicht die Fläche in den Rand der Karte, damit die Karte nicht wächst. */
+.idee details:not([open]) > summary {
+  margin-bottom: -0.75rem;
 }
 
 /* Projektseite, Pakete und Backlog */

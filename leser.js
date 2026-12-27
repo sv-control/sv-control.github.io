@@ -65,11 +65,29 @@ export function auftragsLink(repo) {
 const zwei = zahl => String(zahl).padStart(2, '0');
 const tag = d => `${zwei(d.getDate())}.${zwei(d.getMonth() + 1)}.${d.getFullYear()}`;
 
-export function kopierzeit(zeit, jetzt = new Date()) {
+function zeitpunkt(zeit, jetzt) {
   const d = new Date(zeit);
   const wann = tag(d) === tag(jetzt) ? 'heute' : `am ${tag(d)}`;
-  return `Kopiert ${wann}, ${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+  return `${wann}, ${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
 }
+
+export const kopierzeit = (zeit, jetzt = new Date()) => `Kopiert ${zeitpunkt(zeit, jetzt)}`;
+
+// Die Meldung vom eigenen Zweig (Entscheidung 011) gilt, solange keine neuere Kopie und kein neueres Lebenszeichen
+// kam. Fehlt dessen Zeit oder ist sie unlesbar, gilt sie auch. null: keine Warnung.
+export function gescheitertSeit(meldung, text) {
+  const gemeldet = Date.parse(meldung);
+  if (Number.isNaN(gemeldet)) return null;
+  let zuletzt = NaN;
+  try {
+    const { lebenszeichen } = JSON.parse(text);
+    if (typeof lebenszeichen === 'string') zuletzt = Date.parse(lebenszeichen);
+  } catch { /* bleibt unbekannt */ }
+  return gemeldet <= zuletzt ? null : meldung;
+}
+
+export const warnungGescheitert = (zeit, jetzt = new Date()) =>
+  `Kopieren gescheitert, ${zeitpunkt(zeit, jetzt)}. Der Stand kann veraltet sein.`;
 
 // Ab hier die Angaben der Startseite, nach der Form, die der Leitstand für STAND.md vorgibt.
 const feld = (text, name) => new RegExp(String.raw`^\*\*${name}:\*\*[ \t]*(.*)$`, 'm').exec(text)?.[1].trim() ?? '';
@@ -451,7 +469,15 @@ export function alterInTagen(text, jetzt = new Date()) {
 
 // Ab hier die Zeilen der Startseite (Paket 030).
 // Satzende nur vor einem neuen Satz. Kein Ende nach einzelnen Buchstaben ("z. B."), nach Abkürzungen und vor Monatsnamen.
-const SATZENDE = /(?<!(?<!\p{L})\p{L}|(?<!\p{L})(?:bzw|ggf|ca|inkl|evtl|vgl|sog))[.!?](?=\s+["„(]?[\p{Lu}\d]|\s*$)(?!\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b)/u;
+// Nach einer Zahl ("die 3. Runde") endet der Satz nur am Textende oder vor einem typischen Satzanfang. Sonst ist es
+// nicht zu erkennen, und die Zeile zeigt lieber zu viel als einen abgeschnittenen Satz.
+const SATZANFANG = 'Der|Die|Das|Ein|Eine|Es|Er|Sie|Wir|Ich|Du|Als|Jetzt|Nun|Dann|Danach|Dazu|Alles|Nichts|Noch|Auch|Und|Aber'
+  + '|Im|In|Am|An|Ab|Bis|Bei|Mit|Nach|Vor|Für|Zum|Zur';
+const SATZENDE = new RegExp(String.raw`(?<!(?<!\p{L})\p{L}|(?<!\p{L})(?:bzw|ggf|ca|inkl|evtl|vgl|sog|Nr|Dr))`
+  + String.raw`[.!?](?=\s+["„(]?[\p{Lu}\d]|\s*$)`
+  + String.raw`(?!\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b)`
+  // "B-013" und "0.7" sind keine solchen Zahlen.
+  + String.raw`(?!(?<=(?<![\p{L}\d.,-])\d+\.)(?!\s*$|\s+["„(]?(?:${SATZANFANG})(?!\p{L})))`, 'u');
 
 export function ersterSatz(text) {
   const ende = SATZENDE.exec(text);
@@ -481,7 +507,7 @@ function zuletztKopiert(projekte, jetzt) {
   return `Zuletzt ${kopierzeit(Math.max(...zeiten), jetzt).replace('Kopiert', 'kopiert')}`;
 }
 
-export function uebersicht(dateien, jetzt = new Date()) {
+export function uebersicht(dateien, jetzt = new Date(), meldungen = new Map(), meldungenUnlesbar = false) {
   const liste = dateien.get('projekte.md') ?? '';
   const projekte = leseProjektliste(liste).map(({ name, ordner, repo, pfad, adresse, erreichbar }) => {
     const text = dateien.get(`${ordner}/STAND.md`) ?? null;
@@ -505,12 +531,13 @@ export function uebersicht(dateien, jetzt = new Date()) {
       datum: text === null ? null : standDatum(text),
       kopie: kopie === undefined ? null : leseKopie(kopie),
       gestoertSeit: tageOhneLebenszeichen(kopie, jetzt),
+      gescheitert: gescheitertSeit(meldungen.get(ordner), kopie),
       auftrag: auftragsLink(repo),
     };
   });
   const hinweis = projekte.length ? null : 'In SV-Stand fehlt die Projektliste projekte.md, oder sie ist leer.';
   return {
-    projekte, hinweis, beispiel: sindBeispieldaten(liste),
+    projekte, hinweis, meldungenUnlesbar, beispiel: sindBeispieldaten(liste),
     zuletztKopiert: zuletztKopiert(projekte, jetzt),
     // Jedes Projekt genau einmal (Paket 030): oben, was wartet oder unklar ist, darunter der Rest.
     oben: projekte.filter(p => p.signal === 'gelb' || p.signal === 'unbekannt'),
@@ -521,6 +548,7 @@ export function uebersicht(dateien, jetzt = new Date()) {
     nichtKopiert: projekte.filter(p => p.kopie?.grund && !p.kopie.grund.startsWith('plan/')),
     teilweise: projekte.filter(p => p.kopie?.grund.startsWith('plan/')),
     gestoert: projekte.filter(p => p.gestoertSeit !== null),
+    gescheitert: projekte.filter(p => p.gescheitert !== null),
   };
 }
 

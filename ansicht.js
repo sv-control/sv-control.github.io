@@ -1,4 +1,4 @@
-import { istPc, ersterSatz, grauZeile, kopfZeile, mehrZeilen, ORDNER_WURZEL } from './leser.js';
+import { istPc, ersterSatz, grauZeile, kopfZeile, mehrZeilen, warnungGescheitert, ORDNER_WURZEL } from './leser.js';
 import { KI_ORDNER, HINWEIS, IDEE_TEXT, weiterLink, ideeLink, kopierText } from './ki.js';
 
 // Startseite und Projektseite. Texte aus dem Lager gelten als fremd und werden nur als Text eingesetzt.
@@ -399,11 +399,11 @@ function ampel(signal) {
 }
 
 // Nur was nicht stimmt. Ein gesundes Projekt hat hier keine Zeile. Gleich auf Start- und Projektseite.
-function warnTexte({ text, gestoertSeit, kopie, alter, gruppen, fehlt }) {
+function warnTexte({ text, gestoertSeit, gescheitert, kopie, alter, gruppen, fehlt }) {
   const liste = [];
   if (gestoertSeit !== null) {
     liste.push(`Kopieren gestört, seit ${gestoertSeit} Tagen kein Lebenszeichen. Der Stand kann veraltet sein.`);
-  }
+  } else if (gescheitert !== null) liste.push(warnungGescheitert(gescheitert));
   const grund = kopie?.grund;
   if (grund) {
     // Der Grund beginnt mit der Datei. Bei "plan/" ist STAND.md frisch, nur ein Paket oder das Backlog nicht.
@@ -447,10 +447,12 @@ function projektgruppe(titel, projekte, gewaehlt, klasse) {
 }
 
 // Oben, damit man ohne Scrollen sieht, was wartet. Weiß die App es nicht, sagt sie nicht "nichts" (B-058).
-function gruppenDerStartseite({ oben, weitere, wartend, unklar, nichtKopiert, gestoert }, gewaehlt) {
-  const sicher = !(unklar.length || nichtKopiert.length || gestoert.length);
+function gruppenDerStartseite({ oben, weitere, wartend, unklar, nichtKopiert, gestoert, gescheitert, meldungenUnlesbar }, gewaehlt) {
+  const sicher = !(unklar.length || nichtKopiert.length || gestoert.length || gescheitert.length || meldungenUnlesbar);
   const titel = wartend.length ? 'Wartet auf dich' : sicher ? 'Nichts wartet auf dich' : 'Unklar, ob etwas auf dich wartet';
-  return [projektgruppe(titel, oben, gewaehlt, wartend.length || !sicher ? 'wartet' : 'ruhig'),
+  return [
+    ...(meldungenUnlesbar ? [element('p', 'Ob ein Kopieren gescheitert ist, lässt sich gerade nicht lesen.', 'warnung')] : []),
+    projektgruppe(titel, oben, gewaehlt, wartend.length || !sicher ? 'wartet' : 'ruhig'),
     ...(weitere.length ? [projektgruppe('Weitere Projekte', weitere, gewaehlt, 'weitere')] : [])];
 }
 

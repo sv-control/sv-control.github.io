@@ -5,13 +5,17 @@ const SPEICHERPLATZ = 'sv-control.zugang';
 
 // Alles in einem Abruf: das Zwischenlager des Schlüssel-Inhabers, zwei Ebenen tief.
 // "viewer" erspart es, den Kontonamen in die öffentliche App zu schreiben.
+// "refs": die Zweige gescheitert/<Ordner>, auf denen ein Auftrag sein Scheitern meldet (Entscheidung 011).
 const ABFRAGE = `query {
-  viewer { repository(name: "SV-Stand") { object(expression: "HEAD:") { ... on Tree { entries {
-    name object {
-      ... on Blob { text isTruncated }
-      ... on Tree { entries { name object { ... on Blob { text isTruncated } } } }
-    }
-  } } } } }
+  viewer { repository(name: "SV-Stand") {
+    object(expression: "HEAD:") { ... on Tree { entries {
+      name object {
+        ... on Blob { text isTruncated }
+        ... on Tree { entries { name object { ... on Blob { text isTruncated } } } }
+      }
+    } } }
+    refs(refPrefix: "refs/heads/gescheitert/", first: 100) { nodes { name target { ... on Commit { committedDate } } } }
+  } }
 }`;
 
 const TEXTE = {
@@ -56,7 +60,11 @@ function istLimit(antwort, meldungen) {
     || meldungen.some(m => m?.type === 'RATE_LIMITED' || /rate limit/i.test(m?.message ?? ''));
 }
 
-// Ergebnis: { dateien: Map<Pfad, Text> } oder { fehler: Grund }, nie beides.
+// Betrifft ein Fehler nur die Zusatzfrage nach den Meldezweigen?
+const nurMeldezweige = m => m?.path?.[0] === 'viewer' && m.path[1] === 'repository' && m.path[2] === 'refs';
+
+// Ergebnis: { dateien: Map<Pfad, Text>, gescheitert: Map<Ordner, Zeit>, meldungenUnlesbar } oder { fehler: Grund },
+// nie beides. Die Meldungen sind eine Zugabe: Sind nur sie nicht lesbar, kommen die Stände trotzdem.
 export async function holeDateien(schluessel, abrufen = (...args) => fetch(...args)) {
   const wert = (schluessel ?? '').trim();
   if (!wert) return { fehler: 'kein-schluessel' };
@@ -90,16 +98,21 @@ export async function holeDateien(schluessel, abrufen = (...args) => fetch(...ar
   if (antwort.status !== 200) return { fehler: 'unklar' };
 
   const meldungen = inhalt?.errors ?? [];
-  if (meldungen.length) {
-    if (istLimit(antwort, meldungen)) return { fehler: 'limit' };
+  const lager = inhalt?.data?.viewer?.repository;
+  const meldungenUnlesbar = meldungen.length > 0 && !!lager?.object && meldungen.every(nurMeldezweige);
+  if (meldungen.length && istLimit(antwort, meldungen)) return { fehler: 'limit' };
+  if (meldungen.length && !meldungenUnlesbar) {
     const verwehrt = meldungen.some(m => m?.type === 'NOT_FOUND' || m?.type === 'FORBIDDEN');
     return { fehler: verwehrt ? 'kein-zugriff' : 'unklar' };
   }
-  const lager = inhalt?.data?.viewer?.repository;
   if (lager === null) return { fehler: 'kein-zugriff' };
   if (lager === undefined) return { fehler: 'unklar' };
 
   const dateien = new Map();
   sammle(lager.object?.entries ?? [], '', dateien);
-  return { dateien };
+  const gescheitert = new Map();
+  for (const zweig of lager.refs?.nodes ?? []) {
+    if (zweig?.target?.committedDate) gescheitert.set(zweig.name, zweig.target.committedDate);
+  }
+  return { dateien, gescheitert, meldungenUnlesbar };
 }

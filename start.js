@@ -40,7 +40,7 @@ async function lade() {
   zeige({ mitEntfernen: true });
   stand.textContent = 'Lädt …';
 
-  const { dateien, fehler } = await holeDateien(schluessel);
+  const { dateien, gescheitert, meldungenUnlesbar, fehler } = await holeDateien(schluessel);
   if (meiner !== lauf) return;
 
   if (fehler === 'falscher-schluessel') {
@@ -52,7 +52,7 @@ async function lade() {
   merkeSchluessel(schluessel);
   if (fehler) return zeige({ text: fehlertext(fehler), mitErneut: true, mitEntfernen: true });
   zeige({ mitEntfernen: true });
-  daten = uebersicht(dateien);
+  daten = uebersicht(dateien, new Date(), gescheitert, meldungenUnlesbar);
   beispiel.hidden = !daten.beispiel;
   kopiert.textContent = daten.zuletztKopiert;
   kopiert.hidden = !daten.zuletztKopiert;
