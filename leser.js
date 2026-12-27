@@ -8,10 +8,13 @@ export function leseProjektliste(text) {
   const ordner = kopf.indexOf('Ordner in SV-Stand');
   const repo = kopf.indexOf('Repo bei GitHub');
   const pfad = kopf.indexOf('Ordner auf dem PC');
+  const adresse = kopf.indexOf('Adresse');
+  const erreichbar = kopf.indexOf('Erreichbar');
   if (name < 0 || ordner < 0) return [];
   return rest
     .filter(z => z[name] && z[ordner] && !/^:?-+:?$/.test(z[name]))
-    .map(z => ({ name: z[name], ordner: z[ordner], repo: z[repo] ?? '', pfad: z[pfad] ?? '' }));
+    .map(z => ({ name: z[name], ordner: z[ordner], repo: z[repo] ?? '', pfad: z[pfad] ?? '',
+      adresse: z[adresse] ?? '', erreichbar: z[erreichbar] ?? '' }));
 }
 
 export function standDatum(text) {
@@ -402,6 +405,30 @@ export const ORDNER_WURZEL = 'E:\\Software_Projekte';
 const ORDNER = /^E:\\Software_Projekte\\(?=[^\\]{1,30}$)[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+){0,2}$/;
 export const istOrdner = pfad => typeof pfad === 'string' && ORDNER.test(pfad);
 
+// Die zwei erlaubten Formen der Adresse für "Öffnen" (Entscheidung 010, Abschnitt 1).
+const HTTPS = /^https:\/\/(?!.*xn--)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?:\/[A-Za-z0-9._~\/-]*)?$/;
+const LOKAL = /^http:\/\/localhost(?::([1-9]\d{3,4}))?(?:\/[A-Za-z0-9._~\/-]*)?$/;
+
+// Gegenprobe: Der Browser darf an der Adresse nichts umbauen, sonst zeigt die App etwas anderes, als er öffnet.
+function unveraendert(adresse) {
+  try {
+    const { href } = new URL(adresse);
+    return href === adresse || href === `${adresse}/`;
+  } catch {
+    return false;
+  }
+}
+
+// null: keine Adresse, also kein Knopf. gueltig false: etwas stimmt nicht, die App sagt es und verlinkt nichts.
+export function programm(adresse, erreichbar) {
+  if (!adresse) return null;
+  const lokal = LOKAL.test(adresse);
+  const gueltig = adresse.length <= 200 && (lokal || HTTPS.test(adresse)) && unveraendert(adresse)
+    && (erreichbar === 'überall' || erreichbar === 'nur am PC');
+  if (!gueltig) return { gueltig };
+  return { gueltig, adresse, server: new URL(adresse).hostname, lokal, nurPc: lokal || erreichbar === 'nur am PC' };
+}
+
 // Als PC gilt nur ein Browser, der Windows meldet. Ein iPad gibt sich sonst als Mac aus.
 export const istPc = kennung => /\bWindows NT\b/.test(kennung ?? '');
 
@@ -416,13 +443,14 @@ export function alterInTagen(text, jetzt = new Date()) {
 
 export function uebersicht(dateien, jetzt = new Date()) {
   const liste = dateien.get('projekte.md') ?? '';
-  const projekte = leseProjektliste(liste).map(({ name, ordner, repo, pfad }) => {
+  const projekte = leseProjektliste(liste).map(({ name, ordner, repo, pfad, adresse, erreichbar }) => {
     const text = dateien.get(`${ordner}/STAND.md`) ?? null;
     const kopie = dateien.get(`${ordner}/kopie.json`);
     const inhalt = text ?? '';
     const backlog = dateien.get(`${ordner}/backlog.md`);
     return {
       name, ordner, pfad, text,
+      programm: programm(adresse, erreichbar),
       backlog: backlog === undefined ? null : leseBacklog(backlog),
       pakete: pakete(dateien, ordner),
       gruppen: gruppen(inhalt),

@@ -1,5 +1,5 @@
 import { kopierzeit, istPc, ORDNER_WURZEL } from './leser.js';
-import { KI_NAME, HINWEIS, weiterLink, kopierText } from './ki.js';
+import { KI_NAME, HINWEIS, IDEE_TEXT, weiterLink, ideeLink, kopierText } from './ki.js';
 
 // Startseite und Projektseite. Texte aus dem Lager gelten als fremd und werden nur als Text eingesetzt.
 function element(art, text = '', klasse = '') {
@@ -146,8 +146,8 @@ function zurKi(pfad) {
   return [...teile, verweis('Weiterarbeiten', adresse, 'knopf')];
 }
 
-function weiterarbeiten({ pfad }) {
-  const inhalt = kopierText(pfad);
+// Der Text steht lesbar da, darunter die Taste zum Kopieren und ihre Rückmeldung.
+function zumKopieren(inhalt) {
   const rueckmeldung = element('p');
   rueckmeldung.setAttribute('role', 'status');
   const taste = element('button', 'Text kopieren');
@@ -160,10 +160,36 @@ function weiterarbeiten({ pfad }) {
       rueckmeldung.textContent = 'Kopieren ging nicht. Bitte den Text markieren.';
     }
   });
+  return [element('pre', inhalt), taste, rueckmeldung];
+}
+
+function weiterarbeiten({ pfad }) {
   const abschnitt = block('Zum Weiterarbeiten', ...zurKi(pfad),
-    element('p', 'Oder den Text kopieren:'), element('pre', inhalt), taste, rueckmeldung);
+    element('p', 'Oder den Text kopieren:'), ...zumKopieren(kopierText(pfad)));
   abschnitt.classList.add('weiter');
   return abschnitt;
+}
+
+// Das Ziel steht vor dem Klick als Text da: erst der Servername, darunter die ganze Adresse (Entscheidung 010).
+function oeffnen({ programm }) {
+  if (!programm) return [];
+  const { gueltig, adresse, server, lokal, nurPc } = programm;
+  let inhalt;
+  if (!gueltig) {
+    inhalt = [element('p', 'Kein Knopf: In projekte.md braucht dieses Projekt eine Adresse mit https oder http://localhost '
+      + 'und bei "Erreichbar" den Wert "überall" oder "nur am PC".', 'warnung')];
+  } else if (nurPc && !istPc(navigator.userAgent)) {
+    inhalt = [element('p', 'Das geht nur am PC.')];
+  } else {
+    const ziel = element('p');
+    ziel.append(element('code', adresse, 'adresse'));
+    const link = verweis('Öffnen', adresse, 'knopf');
+    Object.assign(link, { target: '_blank', rel: 'noopener noreferrer' });
+    inhalt = [element('p', server, 'server'), ziel, ...(lokal ? [element('p', 'Das Programm muss am PC laufen.')] : []), link];
+  }
+  const abschnitt = block('Das fertige Programm', ...inhalt);
+  abschnitt.classList.add('programm');
+  return [abschnitt];
 }
 
 export const backlogAnker = p => `${anker(p)}/backlog`;
@@ -322,6 +348,7 @@ export function zeigeProjekt(ziel, p) {
     abschnitt.append(
       block('Nächster Schritt', ...(p.schritt.length ? fliesstext(p.schritt) : [fehlt('Der Abschnitt "Nächster Schritt"')])),
       weiterarbeiten(p),
+      ...oeffnen(p),
       zuDenPaketen(p),
       zumBacklog(p),
       punktliste('Ausprobieren', p.gruppen.ausprobieren, 'Die Zeile "Ausprobieren"'),
@@ -332,13 +359,24 @@ export function zeigeProjekt(ziel, p) {
       ganz,
     );
   } else {
-    abschnitt.append(element('p', 'Die Datei STAND.md fehlt.', 'warnung'), weiterarbeiten(p), zuDenPaketen(p), zumBacklog(p));
+    abschnitt.append(element('p', 'Die Datei STAND.md fehlt.', 'warnung'), weiterarbeiten(p), ...oeffnen(p), zuDenPaketen(p), zumBacklog(p));
   }
   ziel.replaceChildren(verweis('Zurück zu den Projekten', '#', 'zurueck'), abschnitt);
+}
+
+// Eine neue Idee gehört zu keinem Projekt, deshalb steht sie auf der Startseite.
+function neueIdee() {
+  const amPc = istPc(navigator.userAgent);
+  const abschnitt = element('section', '', 'idee');
+  // Ohne neuen Tab, wie bei "Weiterarbeiten".
+  abschnitt.append(element('h2', 'Neue Idee'), element('p', `KI: ${KI_NAME}`), element('p', amPc ? HINWEIS.ideePc : HINWEIS.ideeHandy),
+    verweis('Neue Idee besprechen', ideeLink(), 'knopf'), ...zumKopieren(IDEE_TEXT));
+  return abschnitt;
 }
 
 export function zeigeUebersicht(ziel, daten) {
   const { projekte, hinweis } = daten;
   ziel.replaceChildren(...(projekte.length ? [kasten(daten), ...projekte.map(karte)] : []));
   if (hinweis) ziel.append(element('p', hinweis));
+  ziel.append(neueIdee());
 }
