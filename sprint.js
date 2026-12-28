@@ -1,10 +1,12 @@
 // Sprint-Vorschlag (Paket 044, Entscheidung 013): reine Funktionen. Text hinein, Optionen, Tabelle und Hinweise heraus.
 // Die Form der Datei ist fest (Regeln des Produkts, "Sprint-Vorschlag"). Alles daraus ist fremder Text.
-import { feld, ohneZeichen, teile } from './leser.js';
+import { absatz, feld, ohneZeichen, teile } from './leser.js';
 
 const DATEI = /^sprint-(\d+)\.md$/;
 const NUMMER = /^B-\d{3,4}$/;
 const OPTION = /^##[ \t]+Option[ \t]+([A-C])\b[ \t]*:?[ \t]*(.*)$/;
+// Sieht wie die Überschrift einer Option aus ("### Option C", "## Option d"), nicht aber "Optionen".
+const WIE_OPTION = /^[ \t]*#+[ \t]*\*{0,2}Option[A-Z]?(?!\p{L})/iu;
 const PUNKT = /^[ \t]*[-*+][ \t]+(.*)$/;
 // Die Angaben einer Option, in der Reihenfolge der Datei.
 const TEILE = [['ziel', 'Sprintziel'], ['eintraege', 'Einträge'], ['ausprobieren', 'Danach kannst du ausprobieren'],
@@ -20,11 +22,12 @@ export function findeSprint(dateien, ordner) {
   return neueste ? leseSprint(neueste.nummer, dateien.get(neueste.pfad)) : null;
 }
 
-// Die Abschnitte ab "##", je mit ihrer Überschriftzeile.
+// Die Abschnitte ab "##", je mit ihrer Überschriftzeile. Auch eine verschriebene Option beginnt einen:
+// Ihre Angaben dürfen nicht die der Option davor ersetzen.
 function abschnitte(zeilen) {
   const liste = [];
   for (const zeile of zeilen) {
-    if (/^##?[ \t]/.test(zeile)) liste.push({ kopf: zeile, zeilen: [] });
+    if (/^##?[ \t]/.test(zeile) || WIE_OPTION.test(zeile)) liste.push({ kopf: zeile, zeilen: [] });
     else liste.at(-1)?.zeilen.push(zeile);
   }
   return liste;
@@ -101,6 +104,7 @@ export function leseSprint(nummer, inhalt) {
   for (const { kopf, zeilen } of alle) {
     const [, buchstabe, titel] = OPTION.exec(kopf) ?? [];
     if (buchstabe && !optionen.some(o => o.buchstabe === buchstabe)) optionen.push(leseOption(buchstabe, titel, zeilen, fehlt));
+    else if (WIE_OPTION.test(kopf)) fehlt.push(`Überschrift "${kopf.trim()}"`);
   }
   if (!optionen.length) fehlt.push('die Optionen');
   else if (optionen.length < 2) fehlt.push('eine zweite Option');
@@ -159,4 +163,67 @@ export function gewaehlt({ option, nummern }, plan) {
   const liste = plan.zeilen.filter(z => z.waehlbar && nummern.has(z.nr)).map(z => z.nr);
   const vorgabe = option ? ausOption(plan, option) : liste;
   return { option, geaendert: liste.length !== vorgabe.length || vorgabe.some(nr => !nummern.has(nr)), nummern: liste };
+}
+
+// Ab hier die Pakete-Seite nach Sprints (Paket 047, Entscheidung 014).
+// Die Zeile der STAND.md in der Form des Leitstands: "1, Ziel, 6 von 6 Paketen fertig".
+const STANDZEILE = /^(\d+),[ \t]*(?:Ziel:[ \t]*)?(.+),[ \t]*\d+ von \d+ Pakete?n? fertig\.?$/;
+
+// Sprint-Nummer zu Ziel: aus jeder Sprint-Datei erst der Abschnitt "Sprintziel", sonst das Ziel der gewählten
+// Option. Fehlt beides, hilft die STAND.md für ihren Sprint. Ältere Dateien werden nicht auf die Form geprüft.
+export function sprintZiele(dateien, ordner, stand) {
+  const vorne = `${ordner}/`;
+  const ziele = new Map();
+  for (const [pfad, text] of dateien) {
+    const nummer = pfad.startsWith(vorne) && DATEI.exec(pfad.slice(vorne.length))?.[1];
+    if (!nummer) continue;
+    let ziel = absatz(text, 'Sprintziel');
+    if (!ziel) {
+      const { optionen, gewaehlt } = leseSprint(nummer, text);
+      ziel = optionen.find(o => o.buchstabe === gewaehlt)?.ziel;
+    }
+    if (ziel) ziele.set(Number(nummer), ziel);
+  }
+  const [, nummer, ziel] = STANDZEILE.exec(ohneZeichen(feld(stand ?? '', 'Sprint'))) ?? [];
+  if (nummer && !ziele.has(Number(nummer))) ziele.set(Number(nummer), ziel);
+  return ziele;
+}
+
+const nachNummer = (a, b) => a.localeCompare(b, 'de', { numeric: true });
+
+// Einträge mit genau denselben Paketen teilen sich eine Gruppe. Pakete ohne Eintrag stehen zuletzt.
+function eintragsgruppen(pakete, eintraegeVon, titel) {
+  const jeEintrag = new Map();
+  const ohne = [];
+  for (const paket of pakete) {
+    const nummern = eintraegeVon(paket);
+    if (!nummern.length) ohne.push(paket);
+    for (const nr of nummern) jeEintrag.set(nr, [...(jeEintrag.get(nr) ?? []), paket]);
+  }
+  const gleiche = new Map();
+  for (const nr of [...jeEintrag.keys()].sort(nachNummer)) {
+    const liste = jeEintrag.get(nr);
+    const stellen = liste.map(paket => pakete.indexOf(paket)).join();
+    if (!gleiche.has(stellen)) gleiche.set(stellen, { eintraege: [], pakete: liste });
+    gleiche.get(stellen).eintraege.push({ nr, titel: titel(nr) });
+  }
+  const gruppen = [...gleiche.values()].sort((a, b) => pakete.indexOf(a.pakete[0]) - pakete.indexOf(b.pakete[0]));
+  return ohne.length ? [...gruppen, { eintraege: [], pakete: ohne }] : gruppen;
+}
+
+// Was zu einem Sprint gehört, sagen die Pakete. Höchste Nummer zuerst, "ohne Sprint" (null) zuletzt.
+// Paket und Eintrag gehören in beide Richtungen zusammen, wie auf der Backlog-Seite.
+export function sprintGruppen(pakete, backlog) {
+  const zuordnung = [...(backlog?.zuordnung ?? [])];
+  const eintraegeVon = paket => [...new Set([...paket.herkunft.map(h => h.nr),
+    ...zuordnung.filter(([, genannt]) => genannt.includes(paket.nr)).map(([nr]) => nr)])];
+  const titel = nr => backlog?.titel.get(nr)
+    ?? (backlog ? '(im Backlog nicht gefunden)' : '(Titel unbekannt, das Backlog fehlt)');
+  const sprints = new Map();
+  for (const paket of pakete) sprints.set(paket.sprint, [...(sprints.get(paket.sprint) ?? []), paket]);
+  return [...sprints].sort(([a], [b]) => (b ?? -1) - (a ?? -1)).map(([nummer, liste]) => ({
+    nummer, anzahl: liste.length, fertig: liste.filter(p => p.fertig).length,
+    unvollstaendig: liste.filter(p => p.fehlt.length).length,
+    gruppen: eintragsgruppen(liste, eintraegeVon, titel),
+  }));
 }

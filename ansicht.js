@@ -1,6 +1,6 @@
 import { istPc, ersterSatz, grauZeile, kopfZeile, mehrZeilen, warnungGescheitert, nurTeilweise, ORDNER_WURZEL } from './leser.js';
 import { stationen } from './fabrik.js';
-import { planung, leereAuswahl, waehleOption, schalte, gewaehlt as auswahlStand } from './sprint.js';
+import { planung, leereAuswahl, waehleOption, schalte, gewaehlt as auswahlStand, sprintGruppen } from './sprint.js';
 import { KI_ORDNER, HINWEIS, IDEE_TEXT, AENDERN_TEXT, weiterLink, ideeLink, kopierText, sprintText, sprintLink, AN_KI } from './ki.js';
 
 // Startseite und Projektseite. Texte aus dem Lager gelten als fremd und werden nur als Text eingesetzt.
@@ -177,25 +177,55 @@ export function paketAnker(p, paket) {
 const paketName = ({ nr, titel }) => `Paket ${nr}: ${titel || 'Titel fehlt'}`;
 const OHNE_PAKETE = 'Für dieses Projekt sind keine Pakete (plan/NNN-titel.md) kopiert.';
 
+function paketZeile(p, paket) {
+  const zeile = element('li');
+  const link = verweis('', paketAnker(p, paket));
+  link.append(element('strong', paketName(paket)), element('span', `Stand: ${paket.stand || 'fehlt'}`),
+    element('span', paket.nutzen || 'Nutzen fehlt'));
+  zeile.append(link);
+  if (paket.fehlt.length) zeile.append(element('p', `Im Paket fehlt: ${paket.fehlt.join(', ')}`, 'warnung'));
+  return zeile;
+}
+
+// Die Überschrift einer Gruppe: je Backlog-Eintrag Nummer und Titel, darunter seine Pakete.
+function paketGruppe(p, { eintraege, pakete }) {
+  const gruppe = element('div', '', 'paketgruppe');
+  const namen = eintraege.length ? eintraege.map(e => `${e.nr} · ${e.titel}`) : ['Ohne Backlog-Eintrag'];
+  const liste = element('ul', '', 'pakete');
+  liste.append(...pakete.map(paket => paketZeile(p, paket)));
+  gruppe.append(...namen.map(name => element('h3', name)), liste);
+  return gruppe;
+}
+
+// Ein Sprint zum Aufklappen. Nummer, Fortschritt und Ziel stehen auch zugeklappt da.
+function sprintBlock(p, { nummer, anzahl, fertig, unvollstaendig, gruppen }, offen) {
+  const reihe = element('summary', '', 'reihe');
+  const inhalt = element('span', '', 'inhalt');
+  inhalt.append(element('span', nummer === null ? 'Ohne Sprint' : `Sprint ${nummer}`, 'name'),
+    element('span', `${fertig} von ${anzahl} ${anzahl === 1 ? 'Paket' : 'Paketen'} fertig`, 'grau'));
+  if (nummer !== null) {
+    const zielText = p.ziele?.get(nummer);
+    inhalt.append(element('span', zielText || 'Ziel nicht im Zwischenlager', zielText ? 'sprintziel' : 'sprintziel grau'));
+  }
+  // Zugeklappt wären die Hinweise bei den Paketen sonst nicht zu finden.
+  if (unvollstaendig) inhalt.append(element('span', `bei ${unvollstaendig} fehlen Angaben`, 'warnung'));
+  const pfeil = element('span', '\u203a', 'pfeil');
+  pfeil.setAttribute('aria-hidden', 'true');
+  reihe.append(inhalt, pfeil);
+  const block = element('details', '', 'sprint-block');
+  block.open = offen;
+  block.append(reihe, ...gruppen.map(g => paketGruppe(p, g)));
+  return block;
+}
+
 export function zeigePakete(ziel, p) {
   const abschnitt = element('section', '', 'projekt');
   abschnitt.append(element('h2', `${p.name}: Pakete`));
   // Wurde beim Kopieren etwas zurückgehalten, fehlt hier vielleicht ein Paket oder es ist alt.
   if (p.kopie?.grund) abschnitt.append(element('p', p.kopie.grund, 'warnung'));
   if (!p.pakete.length) abschnitt.append(element('p', OHNE_PAKETE, 'warnung'));
-  else {
-    const liste = element('ul', '', 'pakete');
-    liste.append(...p.pakete.map(paket => {
-      const zeile = element('li');
-      const link = verweis('', paketAnker(p, paket));
-      link.append(element('strong', paketName(paket)), element('span', `Stand: ${paket.stand || 'fehlt'}`),
-        element('span', paket.nutzen || 'Nutzen fehlt'));
-      zeile.append(link);
-      if (paket.fehlt.length) zeile.append(element('p', `Im Paket fehlt: ${paket.fehlt.join(', ')}`, 'warnung'));
-      return zeile;
-    }));
-    abschnitt.append(liste);
-  }
+  // Offen ist nur der erste: der neueste Sprint.
+  else abschnitt.append(...sprintGruppen(p.pakete, p.backlog).map((s, stelle) => sprintBlock(p, s, stelle === 0)));
   ziel.replaceChildren(verweis('Zurück zum Projekt', anker(p), 'zurueck'), abschnitt);
 }
 
@@ -421,10 +451,16 @@ function auswaehlen(p, abschnitt) {
   const { sprint } = p;
   const plan = planung(sprint, p.backlog);
   const auswahl = sprint.auswahl ??= leereAuswahl();
-  const stand = element('div', '', 'auswahl');
+  const leiste = element('div', '', 'auswahl');
+  const stand = element('div');
   stand.setAttribute('role', 'status');
+  leiste.append(stand);
   const uebergabe = block(AN_KI.titel);
   uebergabe.classList.add('an-ki');
+  // Rollt auf der Seite (Paket 049). Kein "#"-Link: Daran erkennt die App ihre Seiten.
+  const zurKarte = element('button', `Zu "${AN_KI.titel}"`);
+  zurKarte.type = 'button';
+  zurKarte.addEventListener('click', () => uebergabe.scrollIntoView());
   const knoepfe = [];
 
   const auffrischen = () => {
@@ -435,6 +471,8 @@ function auswaehlen(p, abschnitt) {
     const wahl = option ? `Option ${option}${geaendert ? ', geändert' : ''}, ` : '';
     stand.replaceChildren(element('p', option || nummern.length ? `Ausgewählt: ${wahl}${anzahl}` : 'Noch nichts ausgewählt.', 'summe'),
       ...(nummern.length ? [element('p', nummern.join(', '), 'grau')] : []));
+    if (!nummern.length) zurKarte.remove();
+    else if (!zurKarte.isConnected) leiste.append(zurKarte);
     // Anzeige und Link entstehen bei jeder Änderung neu aus derselben Auswahl.
     uebergabe.replaceChildren(uebergabe.firstChild, ...anKi(p.pfad, { nummer: sprint.nummer, option, nummern }));
   };
@@ -463,7 +501,7 @@ function auswaehlen(p, abschnitt) {
     });
     abschnitt.append(element('h3', 'Alle offenen und späteren Einträge', 'gruppe'), liste);
   }
-  abschnitt.append(stand, uebergabe);
+  abschnitt.append(leiste, uebergabe);
   auffrischen();
 }
 

@@ -304,8 +304,7 @@ a {
   line-height: 2rem;
 }
 
-.block,
-.pakete {
+.block {
   margin: 0.875rem 0;
   padding: 0.875rem 1rem;
   border: 1px solid var(--rand);
@@ -315,6 +314,47 @@ a {
 
 .block > h3 {
   margin-top: 0;
+  color: var(--leise);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+/* Die Pakete-Seite: je Sprint eine Karte zum Aufklappen (Paket 047). */
+.sprint-block {
+  margin: 0.875rem 0;
+  overflow: hidden;
+  border: 1px solid var(--rand);
+  border-radius: 0.625rem;
+  background: var(--karte);
+}
+
+/* Keine leise Zeile wie sonst bei Zugeklapptem: Hier steht der Inhalt. */
+.projekt > .sprint-block > summary {
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.4375rem;
+}
+
+.sprint-block .name {
+  font-size: 1rem;
+}
+
+.sprint-block .sprintziel {
+  margin-top: 0.25rem;
+  line-height: 1.4375rem;
+}
+
+.sprint-block .sprintziel.grau {
+  line-height: 1.25rem;
+}
+
+.paketgruppe {
+  padding: 0.875rem 1rem 0.25rem;
+  border-top: 1px solid var(--rand);
+}
+
+.paketgruppe > h3 {
+  margin: 0;
   color: var(--leise);
   font-size: 0.9375rem;
   line-height: 1.375rem;
@@ -363,6 +403,8 @@ summary {
 }
 
 .pakete {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -844,8 +886,10 @@ summary.eintrag::-webkit-details-marker {
   line-height: 1.4375rem;
 }
 
-/* Bleibt beim Scrollen unten stehen. */
+/* Bleibt beim Scrollen unten stehen. Die Liste der Nummern rollt, die Taste darunter bleibt sichtbar. */
 .auswahl {
+  display: flex;
+  flex-direction: column;
   position: sticky;
   bottom: 0;
   max-height: 30vh;
@@ -861,11 +905,28 @@ summary.eintrag::-webkit-details-marker {
   margin: 0;
 }
 
+.auswahl [role='status'] {
+  min-height: 3rem;
+  overflow-y: auto;
+}
+
+.auswahl button {
+  flex: none;
+  margin-top: 0.5rem;
+  white-space: normal;
+  padding-right: 0.5rem;
+  padding-left: 0.5rem;
+}
+
 .auswahl .summe {
   font-weight: 600;
 }
 
 /* Der Knopf zur KI mit der Auswahl (Paket 045). */
+.an-ki {
+  scroll-margin-top: 0.875rem;
+}
+
 .an-ki pre {
   margin: 0.5rem 0;
 }

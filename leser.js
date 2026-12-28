@@ -318,7 +318,9 @@ const rang = ({ prio }) => (RANG.indexOf(prio.toLowerCase()) + 1) || RANG.length
 // Die fünf Zustände (Entscheidung 013). Zu einem Eintrag gehören die Pakete aus seiner Entscheidung und alle,
 // die ihn in ihrer Zeile "Backlog" nennen. Fehlt eine Datei aus der Entscheidung, ist er nicht zugeordnet.
 export function ordneBacklog({ zugeteilt, offen, sonst, ...backlog }, pakete) {
-  const ergebnis = { ...backlog, offen: [...offen].sort((a, b) => rang(a) - rang(b)), sprint: [], fertig: [], sonst: [...sonst] };
+  const ergebnis = { ...backlog, offen: [...offen].sort((a, b) => rang(a) - rang(b)), sprint: [], fertig: [], sonst: [...sonst],
+    // Eintragsnummer zu den Paketen aus seiner Entscheidung, für die Pakete-Seite (Paket 047).
+    zuordnung: new Map(zugeteilt.map(({ nr, pakete: genannt }) => [nr, genannt])) };
   for (const { wahl, pakete: genannt, ...eintrag } of zugeteilt) {
     if (!genannt.length) {
       ergebnis.fertig.push({ ...eintrag, zusatz: 'erledigt' });
@@ -419,6 +421,8 @@ export function lesePaket(datei, text) {
   const nutzen = kopfwert(kopf, 'Nutzen');
   const standRoh = kopfwert(kopf, 'Stand');
   const stand = standRoh.includes('|') ? '' : standRoh;
+  // Zum Sprint zählt nur die Zahl am Anfang, Zusätze dahinter nicht (Entscheidung 014).
+  const sprint = /^\d+/.exec(kopfwert(kopf, 'Sprint'))?.[0];
   const fertig = /^fertig\b/i.test(stand);
   const backlog = kopfwert(kopf, 'Backlog');
   const herkunft = [...backlog.matchAll(/(B-\d+)(?:[ \t]*\(([^()]*)\))?/g)].map(([, nr, zusatz = '']) => ({ nr, zusatz }));
@@ -436,7 +440,7 @@ export function lesePaket(datei, text) {
     ['Prüfung', !fertig || geprueft.length || pruefText.length],
   ].filter(([, wert]) => !wert).map(([name]) => name);
   return {
-    nr: PAKETDATEI.exec(datei)[1], titel, nutzen, stand, fertig, ziel: teileAus(unter('Ziel')), kriterien: liste,
+    nr: PAKETDATEI.exec(datei)[1], sprint: sprint === undefined ? null : Number(sprint), titel, nutzen, stand, fertig, ziel: teileAus(unter('Ziel')), kriterien: liste,
     selbst: teileAus(unter('Was du selbst tust')), runden: geprueft, pruefText, herkunft, herkunftText, fehlt, text,
   };
 }
