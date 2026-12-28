@@ -605,8 +605,9 @@ summary {
   list-style: none;
 }
 
+/* Aufgeklappt stehen die Einträge ohne Knopf dazwischen (Paket 066). */
 .weitere-punkte[open] > summary {
-  border-bottom: 1px solid var(--rand);
+  display: none;
 }
 
 .reihe {
@@ -920,6 +921,11 @@ summary.eintrag::-webkit-details-marker {
 
 .auswahl .summe {
   font-weight: 600;
+}
+
+/* Eintragsnummern werden nicht am Bindestrich getrennt. */
+.sprint .nr {
+  white-space: nowrap;
 }
 
 /* Der Knopf zur KI mit der Auswahl (Paket 045). */

@@ -205,15 +205,21 @@ eingabe.addEventListener('submit', ereignis => {
   lade();
 });
 erneut.addEventListener('click', lade);
+// Die Adresse nennt den Ordner des Projekts. Ohne Schlüssel bleibt er dort nicht stehen (B-062).
+function leereAdresse() {
+  history.replaceState(null, '', location.pathname + location.search);
+}
 entfernen.addEventListener('click', () => {
   schluessel = '';
   entferneSchluessel();
+  leereAdresse();
   lade();
 });
 // Wurde der Schlüssel in einem anderen Tab entfernt, verschwinden die Stände auch hier.
 window.addEventListener('storage', () => {
   if (schluessel && !liesSchluessel()) {
     schluessel = '';
+    leereAdresse();
     lade();
   }
 });

@@ -52,6 +52,17 @@ export function tageOhneLebenszeichen(text, jetzt = new Date()) {
   }
 }
 
+// Die Kopie ist lesbar, sagt aber nicht, wann der Kopierauftrag zuletzt lief (B-054). Eine unlesbare kopie.json
+// meldet schon leseKopie, eine fehlende die App beim Projekt.
+export function ohneLebenszeichen(text) {
+  try {
+    const { lebenszeichen, ergebnis } = JSON.parse(text);
+    return typeof ergebnis.ok === 'boolean' && (typeof lebenszeichen !== 'string' || Number.isNaN(Date.parse(lebenszeichen)));
+  } catch {
+    return false;
+  }
+}
+
 // Die Seite des Kopierauftrags bei GitHub. Die Projektliste ist fremder Text: nur "Konto/Repo" wird zum Link.
 // null: keine Angabe, also kein Knopf. gueltig false: nicht diese Form, die App sagt es und verlinkt nichts.
 export function auftragsLink(repo) {
@@ -112,7 +123,27 @@ export function zeilenUnter(text, titel) {
   return ende < 0 ? rest : rest.slice(0, ende);
 }
 
-export const ohneZeichen = text => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, '').trim();
+// "[Text](Ziel)" wird zu "Text". Ohne regulären Ausdruck: Der braucht bei Zehntausenden Klammern Sekunden (B-112).
+function ohneLinks(text) {
+  let ergebnis = '';
+  let kopiert = 0;
+  let auf = text.indexOf('[');
+  while (auf >= 0) {
+    const zu = text.indexOf(']', auf + 1);
+    if (zu < 0) break;
+    let weiter = zu + 1;
+    if (text[weiter] === '(') {
+      const ende = text.indexOf(')', weiter);
+      if (ende < 0) break;
+      ergebnis += text.slice(kopiert, auf) + text.slice(auf + 1, zu);
+      kopiert = weiter = ende + 1;
+    }
+    auf = text.indexOf('[', weiter);
+  }
+  return ergebnis + text.slice(kopiert);
+}
+// Lange Lücken werden zu einem Leerzeichen: Spätere Muster probieren sonst jede Stelle darin durch (B-112).
+export const ohneZeichen = text => ohneLinks(text).replace(/\*\*|`/g, '').replace(/\s{2,}/g, ' ').trim();
 
 export function absatz(text, titel) {
   const zeilen = zeilenUnter(text, titel).map(z => z.trim());
@@ -124,11 +155,22 @@ export function absatz(text, titel) {
 
 // "nichts", "noch nichts Neues", "keine", ein Strich. Mit "außer", "aber" und Verwandten ist es doch etwas (B-060).
 const NICHTS = /^(?:(?:noch|derzeit|aktuell|zurzeit|momentan) +)?(?:nichts|keine[sr]?)(?: +(?:offen(?:e[n]?)?|neues|weiteres|mehr|wichtiges|dringendes|punkte|fragen|auszuprobieren|zu (?:tun|entscheiden|prüfen|testen|klicken)))*(?=$|[.,;:!]| *\()/i;
-const zaehlt = wert => wert !== '' && !/^[-–—]+$/.test(wert) && !(NICHTS.test(wert) && !/(?:außer|\baber\b|\bbis auf\b|\bnur\b)/i.test(wert));
+// Mit Satzzeichen dahinter bleibt es nur bei einem kurzen Zusatz "nichts" (B-063): höchstens drei Wörter, eine Klammer
+// zählt nicht mit. Ohne Satzzeichen ("nichts bis zum Release-Tor") zählt der Rest nicht als Zusatz.
+const ZUSATZ_WOERTER = 3;
+function nurNichts(wert) {
+  const nichts = NICHTS.exec(wert);
+  if (!nichts || /(?:außer|\baber\b|\bbis auf\b|\bnur\b|\bbitte\b)/i.test(wert)) return false;
+  const zusatz = wert.slice(nichts[0].length).replace(/\([^()]*\)/g, ' ');
+  return !/^[.,;:!]/.test(zusatz) || (zusatz.match(/[\p{L}\p{N}]\S*/gu)?.length ?? 0) <= ZUSATZ_WOERTER;
+}
+const zaehlt = wert => wert !== '' && !/^[-–—]+$/.test(wert) && !nurNichts(wert);
 const PUNKT = /^([ \t]*)([-*+]|\d+[.)])(?:[ \t]+(.*))?$/;
 
 // Andere Gruppen aus der Vorlage und den Projekten. Was dort steht, zählt nicht und fehlt auch nicht.
-const ANDERE = /^(?:getroffene|vorschläge|selbst|sonstiges)\b/i;
+// Nur mit Doppelpunkt ist es eine Gruppe, sonst ein Punkt, der so anfängt (B-063): am Zeilenende oder direkt nach dem Namen.
+const ANDERE = new RegExp(String.raw`^(?:getroffene|vorschläge|selbst|sonstiges)(?!\p{L}).*:$`
+  + String.raw`|^(?:getroffene(?: +annahmen)?|vorschläge(?: +für +\p{L}+ +\p{L}+)?|selbst(?: +klicken)?|sonstiges)(?: *\([^()]*\))? *:`, 'iu');
 
 // Die Punkte unter "Ausprobieren:" und "Entscheiden:", je mit Unterpunkten. null heißt: Die Gruppe fehlt.
 // "sonst": was sich keiner Gruppe zuordnen lässt. Es wird gezeigt, damit nichts unbemerkt verschwindet.
@@ -255,6 +297,14 @@ export function herkunft(wert) {
   const wer = BEKANNT.exec(wert)?.[1];
   return !wer ? wert : wer === 'CEO' ? 'von dir' : 'vom Prüfer';
 }
+// Der fette Kurztitel, sonst der erste Satz. Sein Ende wie auf der Startseite, also nicht bei "z.B." (B-077).
+function kurztitel(zelle) {
+  const fett = /^\*\*(.+?)\*\*\s*(.*)$/.exec(zelle);
+  const ganz = ohneZeichen(fett ? fett[1] : zelle);
+  const satz = fett ? ganz : ersterSatz(ganz);
+  return { titel: satz.replace(/\.$/, ''), rest: fett ? ohneZeichen(fett[2]) : ganz.slice(satz.length).replace(/^\./, '').trim() };
+}
+
 const TRENNZEILE = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+$/;
 // "\|" ist ein Strich im Text, keine Spaltengrenze.
 // Beginnt eine Zeile mit einer Nummer, auch als Überschrift, Zitat, Punkt oder Kästchen, darf sie nicht fehlen (B-075).
@@ -262,6 +312,7 @@ const NUMMER = /^(?:(?:#|>|[-*+|]|\d+[.)]|\[[ xX]?\])[ \t]*)*[*_`~[(]*B-\d/;
 const spalten = zeile => zeile.replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(z => z.replaceAll('\\|', '|').trim());
 
 export function leseBacklog(text) {
+  // "sonst": Text, so wie er dasteht. Eine erkannte Zeile bringt Beschreibung und Priorität mit ({ text, rest, prio }).
   // "titel": Nummer zu Titel, aus allen Gruppen. Daraus holt die Paketseite den Titel eines Eintrags.
   const backlog = { offen: [], spaeter: [], zugeteilt: [], verworfen: [], sonst: [], titel: new Map(), ohneTabelle: true };
   const zeilen = text.split(/\r?\n/).map(z => z.trim());
@@ -282,17 +333,16 @@ export function leseBacklog(text) {
       const roh = ohneZeichen(zellen.filter(Boolean).join(' · '));
       if (zellen.length !== kopf?.zahl) return void backlog.sonst.push(roh);
       const nr = ohneZeichen(zellen[kopf.nr]);
-      // Der fette Kurztitel, sonst der erste Satz.
-      const [, fett, satz, danach = ''] = /^(?:\*\*(.+?)\*\*|(.*?[.!?](?=\s|$)|.+))\s*(.*)$/.exec(zellen[kopf.text]) ?? [];
-      const titel = ohneZeichen(fett ?? satz ?? '').replace(/\.$/, '');
+      const { titel, rest } = kurztitel(zellen[kopf.text]);
       if (!/^B-\d+$/.test(nr) || !titel) return void backlog.sonst.push(roh);
       backlog.titel.set(nr, titel);
       const wahl = ohneZeichen(zellen[kopf.wahl]);
       // Ein Zusatz in Klammern ändert die Entscheidung nicht.
       const erledigt = ERLEDIGT.test(wahl);
       const gruppe = erledigt ? 'zugeteilt' : GRUPPEN.find(([, muster]) => muster.test(wahl.replace(/\s*\([^()]*\)$/, '')))?.[0];
-      if (!gruppe) return void backlog.sonst.push(`${nr} · ${titel} (Entscheidung: ${wahl || 'leer'})`);
-      const angaben = { nr, titel, rest: ohneZeichen(danach), prio: ohneZeichen(zellen[kopf.prio] ?? ''),
+      const prio = ohneZeichen(zellen[kopf.prio] ?? '');
+      if (!gruppe) return void backlog.sonst.push({ text: `${nr} · ${titel} (Entscheidung: ${wahl || 'leer'})`, rest, prio });
+      const angaben = { nr, titel, rest, prio,
         herkunft: herkunft(ohneZeichen(zellen[kopf.von] ?? '')) };
       // Ohne Paketnummern heißt: erledigt. Ein Zusatz in Klammern zählt nicht als Nummer.
       if (gruppe === 'zugeteilt') {
@@ -328,7 +378,8 @@ export function ordneBacklog({ zugeteilt, offen, sonst, ...backlog }, pakete) {
     }
     const fehlen = genannt.filter(nr => !pakete.some(p => p.nr === nr));
     if (fehlen.length) {
-      ergebnis.sonst.push(`${eintrag.nr} · ${eintrag.titel} (Entscheidung: ${wahl}; Datei zu Paket ${fehlen.join(', ')} fehlt)`);
+      const text = `${eintrag.nr} · ${eintrag.titel} (Entscheidung: ${wahl}; Datei zu Paket ${fehlen.join(', ')} fehlt)`;
+      ergebnis.sonst.push({ text, rest: eintrag.rest, prio: eintrag.prio });
       continue;
     }
     const zugehoerig = pakete.filter(p => genannt.includes(p.nr) || p.herkunft.some(h => h.nr === eintrag.nr));
@@ -388,6 +439,9 @@ function kriterien(zeilen) {
   return liste;
 }
 
+// Die Zeile mit dem Ergebnis: "Runde 2 …: zurück", auch "Abschluss", "Nachtrag" oder "Prüfung" (B-080).
+const ERGEBNIS = /\b(?:Runde \d+|Abschluss|Nachtrag|Prüfung)\b.*:[ \t]*(?:[Ff]ertig|[Zz]urück)\b(?![ \t]*\|)/;
+
 // Je Prüfrunde die Zeile mit dem Ergebnis und das Fazit, in der Reihenfolge der Datei.
 function runden(zeilen) {
   const liste = [];
@@ -397,18 +451,24 @@ function runden(zeilen) {
     const inhalt = ohneZeichen(zeile);
     const ueber = /^###+[ \t]+(.*)$/.exec(zeile);
     const beginn = /^Fazit:[ \t]*(.*)$/.exec(inhalt);
-    if (!inhalt || ueber || /^(?:[-*+]|\d+[.)])[ \t]|^\|/.test(inhalt)) {
+    // "**2. Prüfung: Fertig**" sieht ohne die Sterne wie ein Listenpunkt aus, ist aber keiner.
+    if (ueber) {
       fazit = null;
-      if (ueber) zwischen = ohneZeichen(ueber[1]);
-    } else if (/\bRunde \d+\b.*:[ \t]*(?:fertig|zurück)\b(?![ \t]*\|)/.test(inhalt)) {
+      zwischen = ohneZeichen(ueber[1]);
+    } else if (!inhalt) {
+      // Steht der Text erst nach einer Leerzeile hinter "Fazit:", wird noch auf ihn gewartet (B-080).
+      if (fazit?.fazit) fazit = null;
+    } else if (!PUNKT.test(zeile) && ERGEBNIS.test(inhalt)) {
       liste.push({ kopf: inhalt, fazit: '' });
+      fazit = null;
+    } else if (/^(?:[-*+]|\d+[.)])[ \t]|^\|/.test(inhalt) || (fazit && !fazit.fazit && /^(?:Mängel|Selbst geprüft)\b.*:$/.test(inhalt))) {
       fazit = null;
     } else if (beginn) {
       if (beginn[1].startsWith('<')) continue;
       if (!liste.length || liste.at(-1).fazit) liste.push({ kopf: zwischen, fazit: '' });
       fazit = liste.at(-1);
       fazit.fazit = beginn[1];
-    } else if (fazit) fazit.fazit += ` ${inhalt}`;
+    } else if (fazit) fazit.fazit = `${fazit.fazit} ${inhalt}`.trim();
   }
   return liste;
 }
@@ -523,8 +583,10 @@ const SATZANFANG = 'Der|Die|Das|Ein|Eine|Es|Er|Sie|Wir|Ich|Du|Als|Jetzt|Nun|Dann
 const SATZENDE = new RegExp(String.raw`(?<!(?<!\p{L})\p{L}|(?<!\p{L})(?:bzw|ggf|ca|inkl|evtl|vgl|sog|Nr|Dr))`
   + String.raw`[.!?](?=\s+["„(]?[\p{Lu}\d]|\s*$)`
   + String.raw`(?!\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b)`
-  // "B-013" und "0.7" sind keine solchen Zahlen.
-  + String.raw`(?!(?<=(?<![\p{L}\d.,-])\d+\.)(?!\s*$|\s+["„(]?(?:${SATZANFANG})(?!\p{L})))`, 'u');
+  // "B-013" und "0.7" sind keine solchen Zahlen. "3.-4." (Bereich) und "28.12." (Datum) schon (B-103). Als Datum gilt
+  // Tag und Monat, aber nicht hinter "Version" oder "Tor": "Version 1.2." endet dort.
+  + String.raw`(?!(?<=(?<![\p{L}\d.,-])(?:\d+\.[-–])?\d+\.`
+  + String.raw`|(?<![\p{L}\d.,-])(?<!(?:Version|Tor) )(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.)(?!\s*$|\s+["„(]?(?:${SATZANFANG})(?!\p{L})))`, 'u');
 
 export function ersterSatz(text) {
   const ende = SATZENDE.exec(text);
@@ -582,6 +644,7 @@ export function uebersicht(dateien, jetzt = new Date(), meldungen = new Map(), m
       kopie: kopie === undefined ? null : leseKopie(kopie),
       gestoertSeit: tageOhneLebenszeichen(kopie, jetzt),
       gescheitert: gescheitertSeit(meldungen.get(ordner), kopie),
+      ohneLebenszeichen: ohneLebenszeichen(kopie),
       auftrag: auftragsLink(repo),
     };
   });
@@ -599,6 +662,7 @@ export function uebersicht(dateien, jetzt = new Date(), meldungen = new Map(), m
     teilweise: projekte.filter(p => nurTeilweise(p.kopie?.grund)),
     gestoert: projekte.filter(p => p.gestoertSeit !== null),
     gescheitert: projekte.filter(p => p.gescheitert !== null),
+    ohneZeit: projekte.filter(p => p.ohneLebenszeichen),
   };
 }
 

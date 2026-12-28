@@ -75,6 +75,20 @@ const zellen = zeile => zeile.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\
 
 const SPALTEN = [['nr', 'Nr.'], ['titel', 'Kurztitel'], ['vorschlag', 'Vorschlag'], ['grund', 'Grund']];
 
+// Mehr kennt die feste Form in der Spalte "Vorschlag" nicht.
+const VORSCHLAEGE = ['jetzt bauen', 'später', 'verwerfen'];
+
+// Was an einer Zeile fehlt. Eine fehlende Spalte ist schon als Ganzes genannt.
+function pruefeZeile(zeile, stellen, fehlt) {
+  for (const [schluessel, stelle] of stellen) {
+    const name = SPALTEN.find(([s]) => s === schluessel)[1];
+    if (stelle >= 0 && !zeile[schluessel]) fehlt.push(`Tabelle: ${zeile.nr}: ${name} fehlt`);
+  }
+  if (zeile.vorschlag && !VORSCHLAEGE.includes(zeile.vorschlag.toLowerCase())) {
+    fehlt.push(`Tabelle: ${zeile.nr}: Vorschlag "${zeile.vorschlag}" ist nicht "jetzt bauen", "später" oder "verwerfen"`);
+  }
+}
+
 // null: keine Tabelle zu finden.
 function leseTabelle(zeilen, fehlt) {
   const [kopf, ...rest] = zeilen.filter(z => z.trim().startsWith('|')).map(zellen);
@@ -88,7 +102,10 @@ function leseTabelle(zeilen, fehlt) {
   for (const reihe of rest.filter(r => !r.every(z => /^:?-+:?$/.test(z)))) {
     const zeile = Object.fromEntries(stellen.map(([schluessel, stelle]) => [schluessel, reihe[stelle] ?? '']));
     if (!NUMMER.test(zeile.nr)) fehlt.push(`Tabelle: Zeile ohne gültige Nummer: ${zeile.nr || reihe.join(' ')}`);
-    else if (!liste.some(z => z.nr === zeile.nr)) liste.push(zeile);
+    else if (!liste.some(z => z.nr === zeile.nr)) {
+      pruefeZeile(zeile, stellen, fehlt);
+      liste.push(zeile);
+    }
   }
   return liste;
 }
@@ -143,14 +160,15 @@ export function planung(sprint, backlog) {
 // Die Auswahl lebt nur im Arbeitsspeicher.
 export const leereAuswahl = () => ({ option: null, nummern: new Set() });
 
-const ausOption = (plan, buchstabe) => {
+// Die Einträge einer Option, die sich anhaken lassen.
+export const waehlbare = (plan, buchstabe) => {
   const genannt = new Set(plan.optionen.find(o => o.buchstabe === buchstabe)?.eintraege.map(e => e.nr));
   return plan.zeilen.filter(z => z.waehlbar && genannt.has(z.nr)).map(z => z.nr);
 };
 
 export function waehleOption(auswahl, plan, buchstabe) {
   auswahl.option = buchstabe;
-  auswahl.nummern = new Set(ausOption(plan, buchstabe));
+  auswahl.nummern = new Set(waehlbare(plan, buchstabe));
 }
 
 export function schalte(auswahl, plan, nr) {
@@ -161,7 +179,7 @@ export function schalte(auswahl, plan, nr) {
 // Was gerade ausgewählt ist, in der Reihenfolge der Liste.
 export function gewaehlt({ option, nummern }, plan) {
   const liste = plan.zeilen.filter(z => z.waehlbar && nummern.has(z.nr)).map(z => z.nr);
-  const vorgabe = option ? ausOption(plan, option) : liste;
+  const vorgabe = option ? waehlbare(plan, option) : liste;
   return { option, geaendert: liste.length !== vorgabe.length || vorgabe.some(nr => !nummern.has(nr)), nummern: liste };
 }
 

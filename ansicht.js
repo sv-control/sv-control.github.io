@@ -1,6 +1,6 @@
 import { istPc, ersterSatz, grauZeile, kopfZeile, mehrZeilen, warnungGescheitert, nurTeilweise, ORDNER_WURZEL } from './leser.js';
 import { stationen } from './fabrik.js';
-import { planung, leereAuswahl, waehleOption, schalte, gewaehlt as auswahlStand, sprintGruppen } from './sprint.js';
+import { planung, leereAuswahl, waehleOption, waehlbare, schalte, gewaehlt as auswahlStand, sprintGruppen } from './sprint.js';
 import { KI_ORDNER, HINWEIS, IDEE_TEXT, AENDERN_TEXT, weiterLink, ideeLink, kopierText, sprintText, sprintLink, AN_KI } from './ki.js';
 
 // Startseite und Projektseite. Texte aus dem Lager gelten als fremd und werden nur als Text eingesetzt.
@@ -371,6 +371,7 @@ function restZeile(art, wort, grau, eintraege) {
 export function zeigeBacklog(ziel, p) {
   const abschnitt = element('section', '', 'projekt backlog');
   abschnitt.append(element('h2', 'Backlog'));
+  if (p.gestoertSeit !== null) abschnitt.append(element('p', warnungGestoert(p.gestoertSeit), 'warnung'));
   // Wurde beim Kopieren etwas zurückgehalten, kann das Backlog hier alt sein.
   if (p.kopie?.grund) abschnitt.append(element('p', p.kopie.grund, 'warnung'));
   const b = p.backlog;
@@ -380,7 +381,9 @@ export function zeigeBacklog(ziel, p) {
     abschnitt.append(fortschritt(b));
     if (b.sonst.length) {
       const liste = element('ul');
-      liste.append(...b.sonst.map(text => element('li', text, 'eintrag')));
+      // Text steht so da, wie er ist. Eine erkannte Zeile sieht aus wie die anderen Einträge (B-077).
+      liste.append(...b.sonst.map(s => (typeof s === 'string' ? element('li', s, 'eintrag')
+        : eintrag({ titel: s.text, rest: s.rest, prio: s.prio && `Priorität: ${s.prio}` }))));
       abschnitt.append(backlogGruppe('sonst', `Nicht zugeordnet (${b.sonst.length})`, liste));
     }
     abschnitt.append(
@@ -433,8 +436,13 @@ function wahlzeile({ nr, titel, vorschlag, grund, zustand, waehlbar }) {
 }
 
 // Was in der Karte unter der Auswahl steht (Paket 045): erst der ganze Text, dann der Knopf, dann der Ausweg zum Kopieren.
-function anKi(pfad, auswahl) {
-  if (!auswahl.nummern.length) return [element('p', 'Noch kein Knopf: Wähle zuerst eine Option oder einzelne Einträge.', 'grau')];
+function anKi(pfad, auswahl, leereOption) {
+  if (!auswahl.nummern.length) {
+    const grund = leereOption
+      ? `Option ${auswahl.option} hat keinen wählbaren Eintrag. Wähle eine andere Option oder einzelne Einträge.`
+      : 'Wähle zuerst eine Option oder einzelne Einträge.';
+    return [element('p', `Noch kein Knopf: ${grund}`, 'grau')];
+  }
   const inhalt = sprintText(auswahl);
   if (!inhalt) return [element('p', 'Kein Knopf: Sprint-Nummer, Option oder Eintragsnummern haben nicht die feste Form.', 'warnung')];
   const amPc = istPc(navigator.userAgent);
@@ -444,6 +452,30 @@ function anKi(pfad, auswahl) {
     ? aktion('weiter', verweis(AN_KI.knopf, adresse, 'knopf haupt'), ...zielOrdner(pfad, amPc))
     : element('p', OHNE_ORDNER, 'warnung');
   return [lesbar, knopf, taste, rueckmeldung];
+}
+
+// Mit der Tastatur angewählt, darf ein Kästchen nicht hinter der Leiste unten verschwinden. Ein Klick mit
+// der Maus rollt nichts. Erst im nächsten Bild: Dann hat der Browser selbst schon gerollt.
+function vorDieLeiste(ziel, leiste) {
+  requestAnimationFrame(() => {
+    if (!ziel?.matches('.wahlliste input:focus-visible')) return;
+    const { top, bottom } = ziel.getBoundingClientRect();
+    const verdeckt = bottom - leiste.getBoundingClientRect().top;
+    // Nie so weit, dass das Kästchen oben aus dem Bild rutscht.
+    if (verdeckt > 0) window.scrollBy(0, Math.min(Math.ceil(verdeckt) + 8, Math.floor(top)));
+  });
+}
+
+// "B-101" bleibt in einer Zeile: Der Browser darf sonst am Bindestrich trennen. Der Text selbst bleibt gleich.
+function nummernZusammen(wurzel) {
+  const gang = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT);
+  const texte = [];
+  while (gang.nextNode()) texte.push(gang.currentNode);
+  for (const knoten of texte) {
+    const stuecke = knoten.data.split(/(B-\d{3,4})/);
+    if (stuecke.length < 2 || knoten.parentElement.classList.contains('nr')) continue;
+    knoten.replaceWith(...stuecke.map((stueck, i) => (i % 2 ? element('span', stueck, 'nr') : stueck)));
+  }
 }
 
 // Gemerkt wird die Auswahl am Sprint-Vorschlag, nicht in der Seite: Beim Drehen zeichnet die App neu.
@@ -474,7 +506,12 @@ function auswaehlen(p, abschnitt) {
     if (!nummern.length) zurKarte.remove();
     else if (!zurKarte.isConnected) leiste.append(zurKarte);
     // Anzeige und Link entstehen bei jeder Änderung neu aus derselben Auswahl.
-    uebergabe.replaceChildren(uebergabe.firstChild, ...anKi(p.pfad, { nummer: sprint.nummer, option, nummern }));
+    const leereOption = option !== null && !waehlbare(plan, option).length;
+    uebergabe.replaceChildren(uebergabe.firstChild, ...anKi(p.pfad, { nummer: sprint.nummer, option, nummern }, leereOption));
+    nummernZusammen(leiste);
+    nummernZusammen(uebergabe);
+    // Die Leiste wächst mit der Auswahl und darf das angewählte Kästchen nicht verdecken.
+    vorDieLeiste(document.activeElement, leiste);
   };
 
   if (!p.backlog) abschnitt.append(element('p', `${OHNE_BACKLOG} Deshalb ist nichts wählbar.`, 'warnung'));
@@ -499,6 +536,7 @@ function auswaehlen(p, abschnitt) {
       schalte(auswahl, plan, ereignis.target.value);
       auffrischen();
     });
+    liste.addEventListener('focusin', ereignis => vorDieLeiste(ereignis.target, leiste));
     abschnitt.append(element('h3', 'Alle offenen und späteren Einträge', 'gruppe'), liste);
   }
   abschnitt.append(leiste, uebergabe);
@@ -521,6 +559,7 @@ export function zeigeSprint(ziel, p) {
     const option = sprint.optionen.find(o => o.buchstabe === sprint.gewaehlt);
     if (option) abschnitt.append(optionsKarte(option, { zeilen: [] }));
   } else abschnitt.append(element('p', 'Es gibt keinen offenen Vorschlag.'));
+  nummernZusammen(abschnitt);
   ziel.replaceChildren(zurueckLink(p.name, anker(p)), abschnitt);
 }
 
@@ -643,12 +682,17 @@ function ampel(signal) {
   return e;
 }
 
+const warnungGestoert = tage => `Kopieren gestört, seit ${tage} Tagen kein Lebenszeichen. Der Stand kann veraltet sein.`;
+
 // Nur was nicht stimmt. Ein gesundes Projekt hat hier keine Zeile. Gleich auf Start- und Projektseite.
-function warnTexte({ text, gestoertSeit, gescheitert, kopie, alter, gruppen, fehlt }) {
+function warnTexte({ text, gestoertSeit, gescheitert, ohneLebenszeichen, kopie, alter, gruppen, fehlt }) {
   const liste = [];
   if (gestoertSeit !== null) {
-    liste.push(`Kopieren gestört, seit ${gestoertSeit} Tagen kein Lebenszeichen. Der Stand kann veraltet sein.`);
+    liste.push(warnungGestoert(gestoertSeit));
   } else if (gescheitert !== null) liste.push(warnungGescheitert(gescheitert));
+  if (ohneLebenszeichen) {
+    liste.push('In kopie.json fehlt die Zeit des Lebenszeichens oder sie ist unlesbar. Der Stand kann veraltet sein.');
+  }
   const grund = kopie?.grund;
   if (grund) {
     // Der Grund beginnt mit der Datei. Bei "plan/" und "fabrik/" ist STAND.md frisch, nur anderes nicht.
@@ -692,8 +736,9 @@ function projektgruppe(titel, projekte, gewaehlt, klasse) {
 }
 
 // Oben, damit man ohne Scrollen sieht, was wartet. Weiß die App es nicht, sagt sie nicht "nichts" (B-058).
-function gruppenDerStartseite({ oben, weitere, wartend, unklar, nichtKopiert, gestoert, gescheitert, meldungenUnlesbar }, gewaehlt) {
-  const sicher = !(unklar.length || nichtKopiert.length || gestoert.length || gescheitert.length || meldungenUnlesbar);
+function gruppenDerStartseite({ oben, weitere, wartend, unklar, nichtKopiert, gestoert, gescheitert, ohneZeit, meldungenUnlesbar }, gewaehlt) {
+  const sicher = !(unklar.length || nichtKopiert.length || gestoert.length || gescheitert.length || ohneZeit.length
+    || meldungenUnlesbar);
   const titel = wartend.length ? 'Wartet auf dich' : sicher ? 'Nichts wartet auf dich' : 'Unklar, ob etwas auf dich wartet';
   return [
     ...(meldungenUnlesbar ? [element('p', 'Ob ein Kopieren gescheitert ist, lässt sich gerade nicht lesen.', 'warnung')] : []),
