@@ -1,7 +1,8 @@
 import { holeDateien, fehlertext, liesSchluessel, merkeSchluessel, entferneSchluessel } from './zugang.js';
 import { uebersicht } from './leser.js';
 import { leseFabrik } from './fabrik.js';
-import { zeigeUebersicht, zeigeProjekt, zeigeBacklog, zeigePakete, zeigePaket, zeigeFabrik, FABRIK_ANKER, anker, backlogAnker, paketeAnker, paketAnker } from './ansicht.js';
+import { findeSprint } from './sprint.js';
+import { zeigeUebersicht, zeigeProjekt, zeigeBacklog, zeigePakete, zeigePaket, zeigeFabrik, zeigeSprint, FABRIK_ANKER, anker, backlogAnker, sprintAnker, paketeAnker, paketAnker } from './ansicht.js';
 
 const finde = id => document.getElementById(id);
 const eingabe = finde('eingabe');
@@ -57,6 +58,7 @@ async function lade() {
   zeige({ mitEntfernen: true });
   daten = uebersicht(dateien, new Date(), gescheitert, meldungenUnlesbar);
   daten.fabrik = leseFabrik(dateien);
+  for (const p of daten.projekte) p.sprint = findeSprint(dateien, p.ordner);
   wechsel.hidden = false;
   beispiel.hidden = !daten.beispiel;
   kopiert.textContent = daten.zuletztKopiert;
@@ -71,6 +73,7 @@ function ausAdresse() {
   for (const p of daten.projekte) {
     if (anker(p) === location.hash) return [p, () => zeigeProjekt(seite, p)];
     if (backlogAnker(p) === location.hash) return [p, () => zeigeBacklog(seite, p)];
+    if (p.sprint && sprintAnker(p) === location.hash) return [p, () => zeigeSprint(seite, p)];
     if (paketeAnker(p) === location.hash) return [p, () => zeigePakete(seite, p)];
     const paket = p.pakete.find(x => paketAnker(p, x) === location.hash);
     if (paket) return [p, () => zeigePaket(seite, p, paket)];

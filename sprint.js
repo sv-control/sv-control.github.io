@@ -1,0 +1,162 @@
+// Sprint-Vorschlag (Paket 044, Entscheidung 013): reine Funktionen. Text hinein, Optionen, Tabelle und Hinweise heraus.
+// Die Form der Datei ist fest (Regeln des Produkts, "Sprint-Vorschlag"). Alles daraus ist fremder Text.
+import { feld, ohneZeichen, teile } from './leser.js';
+
+const DATEI = /^sprint-(\d+)\.md$/;
+const NUMMER = /^B-\d{3,4}$/;
+const OPTION = /^##[ \t]+Option[ \t]+([A-C])\b[ \t]*:?[ \t]*(.*)$/;
+const PUNKT = /^[ \t]*[-*+][ \t]+(.*)$/;
+// Die Angaben einer Option, in der Reihenfolge der Datei.
+const TEILE = [['ziel', 'Sprintziel'], ['eintraege', 'Einträge'], ['ausprobieren', 'Danach kannst du ausprobieren'],
+  ['bleibt', 'Bleibt liegen']];
+
+// Nur die Datei mit der höchsten Nummer direkt im Ordner des Projekts. null: keine da.
+export function findeSprint(dateien, ordner) {
+  const vorne = `${ordner}/`;
+  const [neueste] = [...dateien.keys()]
+    .filter(pfad => pfad.startsWith(vorne) && DATEI.test(pfad.slice(vorne.length)))
+    .map(pfad => ({ pfad, nummer: DATEI.exec(pfad.slice(vorne.length))[1] }))
+    .sort((a, b) => Number(b.nummer) - Number(a.nummer));
+  return neueste ? leseSprint(neueste.nummer, dateien.get(neueste.pfad)) : null;
+}
+
+// Die Abschnitte ab "##", je mit ihrer Überschriftzeile.
+function abschnitte(zeilen) {
+  const liste = [];
+  for (const zeile of zeilen) {
+    if (/^##?[ \t]/.test(zeile)) liste.push({ kopf: zeile, zeilen: [] });
+    else liste.at(-1)?.zeilen.push(zeile);
+  }
+  return liste;
+}
+
+function leseOption(buchstabe, titel, zeilen, fehlt) {
+  const werte = new Map(); // Name der Angabe zu ihren Zeilen
+  let laufend = null;
+  for (const zeile of zeilen) {
+    const marke = /^\*\*([^*]+?):?\*\*:?[ \t]*(.*)$/.exec(zeile.trim());
+    if (marke) werte.set(marke[1].trim(), laufend = [marke[2]]);
+    else laufend?.push(zeile);
+  }
+  const von = name => werte.get(name) ?? [];
+  // Ein Absatz: bis zur ersten Leerzeile nach seinem Anfang.
+  const absatz = name => {
+    const alle = von(name).map(z => z.trim());
+    const rest = alle.slice(Math.max(alle.findIndex(Boolean), 0));
+    const ende = rest.indexOf('');
+    return ohneZeichen(rest.slice(0, ende < 0 ? undefined : ende).join(' '));
+  };
+  const punkte = name => von(name).map(z => ohneZeichen(PUNKT.exec(z)?.[1] ?? '')).filter(Boolean);
+
+  const eintraege = [];
+  const unlesbar = [];
+  for (const punkt of punkte('Einträge')) {
+    const [, nr, kurz] = /^(B-\d{3,4})(?!\d)[ \t]*[:–-]?[ \t]*(.*)$/.exec(punkt) ?? [];
+    if (!nr) unlesbar.push(punkt);
+    else if (!eintraege.some(e => e.nr === nr)) eintraege.push({ nr, titel: kurz });
+  }
+  const option = {
+    buchstabe, titel: ohneZeichen(titel), ziel: absatz('Sprintziel'), eintraege,
+    ausprobieren: punkte('Danach kannst du ausprobieren'), bleibt: absatz('Bleibt liegen'),
+  };
+  const vorne = `Option ${buchstabe}:`;
+  if (!option.titel) fehlt.push(`${vorne} Titel`);
+  for (const [schluessel, name] of TEILE) if (!option[schluessel].length) fehlt.push(`${vorne} ${name}`);
+  fehlt.push(...unlesbar.map(punkt => `${vorne} Zeile ohne Nummer in "Einträge": ${punkt}`));
+  return option;
+}
+
+// "\|" ist ein Strich im Text, keine Spaltengrenze.
+const zellen = zeile => zeile.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/)
+  .map(z => ohneZeichen(z.replaceAll('\\|', '|')));
+
+const SPALTEN = [['nr', 'Nr.'], ['titel', 'Kurztitel'], ['vorschlag', 'Vorschlag'], ['grund', 'Grund']];
+
+// null: keine Tabelle zu finden.
+function leseTabelle(zeilen, fehlt) {
+  const [kopf, ...rest] = zeilen.filter(z => z.trim().startsWith('|')).map(zellen);
+  if (!kopf) return null;
+  const stellen = SPALTEN.map(([schluessel, name]) => {
+    const stelle = kopf.indexOf(name);
+    if (stelle < 0) fehlt.push(`Tabelle: Spalte ${name}`);
+    return [schluessel, stelle];
+  });
+  const liste = [];
+  for (const reihe of rest.filter(r => !r.every(z => /^:?-+:?$/.test(z)))) {
+    const zeile = Object.fromEntries(stellen.map(([schluessel, stelle]) => [schluessel, reihe[stelle] ?? '']));
+    if (!NUMMER.test(zeile.nr)) fehlt.push(`Tabelle: Zeile ohne gültige Nummer: ${zeile.nr || reihe.join(' ')}`);
+    else if (!liste.some(z => z.nr === zeile.nr)) liste.push(zeile);
+  }
+  return liste;
+}
+
+// art: 'vorschlag', 'entschieden' oder 'sonst' (kein offener Vorschlag, auch alte Formen).
+export function leseSprint(nummer, inhalt) {
+  const text = inhalt.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const stand = ohneZeichen(feld(text, 'Stand'));
+  const art = /^Vorschlag\b/i.test(stand) ? 'vorschlag' : /^entschieden\b/i.test(stand) ? 'entschieden' : 'sonst';
+  const alle = abschnitte(text.split('\n'));
+  const fehlt = [];
+  const optionen = [];
+  for (const { kopf, zeilen } of alle) {
+    const [, buchstabe, titel] = OPTION.exec(kopf) ?? [];
+    if (buchstabe && !optionen.some(o => o.buchstabe === buchstabe)) optionen.push(leseOption(buchstabe, titel, zeilen, fehlt));
+  }
+  if (!optionen.length) fehlt.push('die Optionen');
+  else if (optionen.length < 2) fehlt.push('eine zweite Option');
+  const empfehlung = teile(text, 'Empfehlung');
+  if (!empfehlung.length) fehlt.push('Empfehlung');
+  const offene = alle.find(a => /^##[ \t]+Alle offenen Einträge/.test(a.kopf));
+  const tabelle = offene ? leseTabelle(offene.zeilen, fehlt) : null;
+  if (!tabelle) fehlt.push('Tabelle der offenen und späteren Einträge');
+  // Die Wahl nennt die Zeile "Stand", etwa "entschieden (CEO, Datum): Option A".
+  const gewaehlt = art === 'entschieden' ? /\bOption[ \t]+([A-C])\b/.exec(stand)?.[1] ?? null : null;
+  return { nummer, art, stand, gewaehlt, optionen, empfehlung, tabelle, fehlt };
+}
+
+const ZUSTAENDE = [['offen', 'Offen'], ['spaeter', 'Später'], ['sprint', 'Im Sprint'], ['fertig', 'Fertig'], ['verworfen', 'Verworfen']];
+
+// Vorschlag und Backlog zusammen: die Liste zum Anhaken und die offenen Einträge, die im Vorschlag fehlen.
+// Wählbar ist nur, was im Backlog "Offen" oder "Später" ist.
+export function planung(sprint, backlog) {
+  const zustand = new Map(ZUSTAENDE.flatMap(([art, wort]) => (backlog?.[art] ?? []).map(e => [e.nr, wort])));
+  // Was nur in einer Option steht, lässt sich trotzdem an- und abwählen.
+  const zeilen = new Map((sprint.tabelle ?? []).map(z => [z.nr, z]));
+  for (const e of sprint.optionen.flatMap(o => o.eintraege)) {
+    if (!zeilen.has(e.nr)) zeilen.set(e.nr, { ...e, vorschlag: '', grund: '' });
+  }
+  return {
+    zeilen: [...zeilen.values()].map(z => {
+      const wort = zustand.get(z.nr)
+        ?? (!backlog ? 'Backlog fehlt' : backlog.titel.has(z.nr) ? 'Nicht zugeordnet' : 'nicht im Backlog');
+      return { ...z, zustand: wort, waehlbar: wort === 'Offen' || wort === 'Später' };
+    }),
+    optionen: sprint.optionen,
+    fehlen: (backlog?.offen ?? []).filter(e => !zeilen.has(e.nr)).map(({ nr, titel }) => ({ nr, titel })),
+  };
+}
+
+// Die Auswahl lebt nur im Arbeitsspeicher.
+export const leereAuswahl = () => ({ option: null, nummern: new Set() });
+
+const ausOption = (plan, buchstabe) => {
+  const genannt = new Set(plan.optionen.find(o => o.buchstabe === buchstabe)?.eintraege.map(e => e.nr));
+  return plan.zeilen.filter(z => z.waehlbar && genannt.has(z.nr)).map(z => z.nr);
+};
+
+export function waehleOption(auswahl, plan, buchstabe) {
+  auswahl.option = buchstabe;
+  auswahl.nummern = new Set(ausOption(plan, buchstabe));
+}
+
+export function schalte(auswahl, plan, nr) {
+  if (!plan.zeilen.some(z => z.nr === nr && z.waehlbar)) return;
+  if (!auswahl.nummern.delete(nr)) auswahl.nummern.add(nr);
+}
+
+// Was gerade ausgewählt ist, in der Reihenfolge der Liste.
+export function gewaehlt({ option, nummern }, plan) {
+  const liste = plan.zeilen.filter(z => z.waehlbar && nummern.has(z.nr)).map(z => z.nr);
+  const vorgabe = option ? ausOption(plan, option) : liste;
+  return { option, geaendert: liste.length !== vorgabe.length || vorgabe.some(nr => !nummern.has(nr)), nummern: liste };
+}

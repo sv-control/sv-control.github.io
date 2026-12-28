@@ -238,13 +238,23 @@ export function risiken(text) {
   return liste.filter(zaehlt);
 }
 
-// Backlog in vier Gruppen. Jede Zeile der Tabelle zählt; was nicht passt, steht in "sonst" und fehlt nicht.
+// Backlog nach der Entscheidungs-Spalte. Jede Zeile der Tabelle zählt; was nicht passt, steht in "sonst" und fehlt nicht.
+// "zugeteilt": Paket oder "erledigt". Was davon fertig ist, sagen erst die Pakete (ordneBacklog).
 const GRUPPEN = [
-  ['entscheiden', /^offen$/i],
+  ['offen', /^offen$/i],
   ['spaeter', /^später$/i],
   ['verworfen', /^verworfen$/i],
-  ['paket', /^Paket +\d{3}(?:(?: *,| +und) *(?:Paket +)?\d{3})*$/i],
+  ['zugeteilt', /^Paket +\d{3}(?:(?: *,| +und) *(?:Paket +)?\d{3})*$/i],
 ];
+// Ohne eigenes Paket umgesetzt. Der Leitstand verlangt das Datum, ältere Backlogs haben das Wort auch allein.
+const ERLEDIGT = /^erledigt(?: *\([^()]*\d{4}-\d{2}-\d{2}[^()]*\))?$/i;
+
+// Nur diese Formen kennt die App. Alles andere, etwa "Prüfer, Architekt", bleibt im Wortlaut.
+const BEKANNT = /^(CEO|Prüfer)(?:, *(?:Paket|Sprint|Runde|Bestandsprüfung|Auflage)(?![\p{L}])[^,()]*)*(?: *\([^()]*\))?$/u;
+export function herkunft(wert) {
+  const wer = BEKANNT.exec(wert)?.[1];
+  return !wer ? wert : wer === 'CEO' ? 'von dir' : 'vom Prüfer';
+}
 const TRENNZEILE = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+$/;
 // "\|" ist ein Strich im Text, keine Spaltengrenze.
 // Beginnt eine Zeile mit einer Nummer, auch als Überschrift, Zitat, Punkt oder Kästchen, darf sie nicht fehlen (B-075).
@@ -253,7 +263,7 @@ const spalten = zeile => zeile.replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/)
 
 export function leseBacklog(text) {
   // "titel": Nummer zu Titel, aus allen Gruppen. Daraus holt die Paketseite den Titel eines Eintrags.
-  const backlog = { entscheiden: [], spaeter: [], paket: [], verworfen: [], sonst: [], titel: new Map(), ohneTabelle: true };
+  const backlog = { offen: [], spaeter: [], zugeteilt: [], verworfen: [], sonst: [], titel: new Map(), ohneTabelle: true };
   const zeilen = text.split(/\r?\n/).map(z => z.trim());
   let kopf = null; // Stellen der Spalten in der laufenden Tabelle
   let inEintraegen = false;
@@ -263,7 +273,8 @@ export function leseBacklog(text) {
       const zellen = spalten(zeile);
       if (TRENNZEILE.test(zeilen[i + 1] ?? '') && !NUMMER.test(zeile)) {
         const stelle = anfang => zellen.findIndex(z => ohneZeichen(z).toLowerCase().startsWith(anfang));
-        kopf = { zahl: zellen.length, nr: stelle('nr'), text: stelle('beschreibung'), prio: stelle('priorität'), wahl: stelle('entscheidung') };
+        kopf = { zahl: zellen.length, nr: stelle('nr'), text: stelle('beschreibung'), prio: stelle('priorität'), wahl: stelle('entscheidung'),
+          von: stelle('herkunft') };
         if (kopf.nr >= 0 && kopf.text >= 0 && kopf.wahl >= 0) backlog.ohneTabelle = false;
         else kopf = null;
         return;
@@ -278,9 +289,16 @@ export function leseBacklog(text) {
       backlog.titel.set(nr, titel);
       const wahl = ohneZeichen(zellen[kopf.wahl]);
       // Ein Zusatz in Klammern ändert die Entscheidung nicht.
-      const gruppe = GRUPPEN.find(([, muster]) => muster.test(wahl.replace(/\s*\([^()]*\)$/, '')))?.[0];
+      const erledigt = ERLEDIGT.test(wahl);
+      const gruppe = erledigt ? 'zugeteilt' : GRUPPEN.find(([, muster]) => muster.test(wahl.replace(/\s*\([^()]*\)$/, '')))?.[0];
       if (!gruppe) return void backlog.sonst.push(`${nr} · ${titel} (Entscheidung: ${wahl || 'leer'})`);
-      backlog[gruppe].push({ nr, titel, rest: ohneZeichen(danach), prio: ohneZeichen(zellen[kopf.prio] ?? '') });
+      const angaben = { nr, titel, rest: ohneZeichen(danach), prio: ohneZeichen(zellen[kopf.prio] ?? ''),
+        herkunft: herkunft(ohneZeichen(zellen[kopf.von] ?? '')) };
+      // Ohne Paketnummern heißt: erledigt. Ein Zusatz in Klammern zählt nicht als Nummer.
+      if (gruppe === 'zugeteilt') {
+        Object.assign(angaben, { wahl, pakete: erledigt ? [] : wahl.replace(/\s*\([^()]*\)$/, '').match(/\d{3}/g) });
+      }
+      backlog[gruppe].push(angaben);
     } else if (NUMMER.test(zeile)) {
       backlog.sonst.push(ohneZeichen(zeile.replace(/^(?:(?:#+|>|[-*+]|\d+[.)]|\[[ xX]?\])[ \t]+)+/, '')));
     } else if (/^##?[ \t]/.test(zeile)) {
@@ -292,6 +310,31 @@ export function leseBacklog(text) {
   });
   backlog.anzahl = [...GRUPPEN.map(([name]) => name), 'sonst'].reduce((summe, name) => summe + backlog[name].length, 0);
   return backlog;
+}
+
+const RANG = ['hoch', 'mittel', 'niedrig'];
+const rang = ({ prio }) => (RANG.indexOf(prio.toLowerCase()) + 1) || RANG.length + 1;
+
+// Die fünf Zustände (Entscheidung 013). Zu einem Eintrag gehören die Pakete aus seiner Entscheidung und alle,
+// die ihn in ihrer Zeile "Backlog" nennen. Fehlt eine Datei aus der Entscheidung, ist er nicht zugeordnet.
+export function ordneBacklog({ zugeteilt, offen, sonst, ...backlog }, pakete) {
+  const ergebnis = { ...backlog, offen: [...offen].sort((a, b) => rang(a) - rang(b)), sprint: [], fertig: [], sonst: [...sonst] };
+  for (const { wahl, pakete: genannt, ...eintrag } of zugeteilt) {
+    if (!genannt.length) {
+      ergebnis.fertig.push({ ...eintrag, zusatz: 'erledigt' });
+      continue;
+    }
+    const fehlen = genannt.filter(nr => !pakete.some(p => p.nr === nr));
+    if (fehlen.length) {
+      ergebnis.sonst.push(`${eintrag.nr} · ${eintrag.titel} (Entscheidung: ${wahl}; Datei zu Paket ${fehlen.join(', ')} fehlt)`);
+      continue;
+    }
+    const zugehoerig = pakete.filter(p => genannt.includes(p.nr) || p.herkunft.some(h => h.nr === eintrag.nr));
+    const unfertig = zugehoerig.filter(p => !p.fertig);
+    if (unfertig.length) ergebnis.sprint.push({ ...eintrag, pakete: unfertig.map(({ nr, stand }) => ({ nr, stand })) });
+    else ergebnis.fertig.push({ ...eintrag, zusatz: `Paket ${[...new Set(zugehoerig.map(p => p.nr))].join(', ')}` });
+  }
+  return ergebnis;
 }
 
 // Ab hier die Pakete (Paket 019). Aus dem Lager zählen nur Dateien mit dreistelliger Nummer.
@@ -516,11 +559,12 @@ export function uebersicht(dateien, jetzt = new Date(), meldungen = new Map(), m
     const kopie = dateien.get(`${ordner}/kopie.json`);
     const inhalt = text ?? '';
     const backlog = dateien.get(`${ordner}/backlog.md`);
+    const liste = pakete(dateien, ordner);
     return {
       name, ordner, pfad, text,
       programm: programm(adresse, erreichbar),
-      backlog: backlog === undefined ? null : leseBacklog(backlog),
-      pakete: pakete(dateien, ordner),
+      backlog: backlog === undefined ? null : ordneBacklog(leseBacklog(backlog), liste),
+      pakete: liste,
       gruppen: gruppen(inhalt),
       risiken: risiken(inhalt),
       schritt: teile(inhalt, 'Nächster Schritt'),
@@ -572,8 +616,8 @@ function paketZeile({ pakete }) {
 function backlogZeile({ backlog }) {
   if (!backlog) return ['backlog.md fehlt', true];
   if (backlog.ohneTabelle) return ['In backlog.md ist keine Tabelle zu finden', true];
-  const offen = `${backlog.entscheiden.length} zu entscheiden`;
-  return backlog.sonst.length ? [`${offen}, ${backlog.sonst.length} nicht zugeordnet`, true] : [offen, false];
+  const stand = `${backlog.fertig.length} von ${backlog.anzahl} fertig, ${backlog.offen.length} offen`;
+  return backlog.sonst.length ? [`${stand}, ${backlog.sonst.length} nicht zugeordnet`, true] : [stand, false];
 }
 
 function risikoZeile({ text, risiken }) {
@@ -590,8 +634,17 @@ function technikZeile({ text, auftrag }) {
   return [teile.join(', '), auftrag?.gueltig === false];
 }
 
+const SPRINT_GRAU = {
+  vorschlag: nr => `Vorschlag für Sprint ${nr} liegt vor`,
+  entschieden: nr => `Sprint ${nr} ist entschieden`,
+  sonst: () => 'Kein offener Vorschlag',
+};
+// Die Zeile gibt es nur, wenn für das Projekt eine Sprint-Datei im Lager liegt (Paket 044).
+const sprintZeile = ({ sprint }) => [SPRINT_GRAU[sprint.art](sprint.nummer), false];
+
 export function mehrZeilen(p) {
   return [['pakete', 'Pakete', paketZeile], ['backlog', 'Backlog', backlogZeile],
+    ...(p.sprint ? [['sprint', 'Sprint planen', sprintZeile]] : []),
     ['risiken', 'Offen und Risiken', risikoZeile], ['technik', 'Technik', technikZeile]].map(([art, titel, zeile]) => {
     const [grau, warnung] = zeile(p);
     return { art, titel, grau, warnung };

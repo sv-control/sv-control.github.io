@@ -1,6 +1,7 @@
 import { istPc, ersterSatz, grauZeile, kopfZeile, mehrZeilen, warnungGescheitert, nurTeilweise, ORDNER_WURZEL } from './leser.js';
 import { stationen } from './fabrik.js';
-import { KI_ORDNER, HINWEIS, IDEE_TEXT, AENDERN_TEXT, weiterLink, ideeLink, kopierText } from './ki.js';
+import { planung, leereAuswahl, waehleOption, schalte, gewaehlt as auswahlStand } from './sprint.js';
+import { KI_ORDNER, HINWEIS, IDEE_TEXT, AENDERN_TEXT, weiterLink, ideeLink, kopierText, sprintText, sprintLink, AN_KI } from './ki.js';
 
 // Startseite und Projektseite. Texte aus dem Lager gelten als fremd und werden nur als Text eingesetzt.
 function element(art, text = '', klasse = '') {
@@ -103,13 +104,10 @@ function fliesstext(stuecke) {
 const punktliste = (titel, eintraege, was) => block(titel,
   eintraege === null ? fehlt(was) : eintraege.length ? aufzaehlung(eintraege) : element('p', 'nichts'));
 
-// Name der KI und Ordner stehen beim Knopf. Anzeige und Link kommen aus demselben Wert.
-function weiterarbeiten({ pfad }) {
-  const amPc = istPc(navigator.userAgent);
-  const adresse = weiterLink(pfad, amPc);
-  if (!adresse) {
-    return hinweis('weiter', `Kein Knopf: In projekte.md steht für dieses Projekt kein gültiger Ordner direkt unter ${ORDNER_WURZEL}.`);
-  }
+const OHNE_ORDNER = `Kein Knopf: In projekte.md steht für dieses Projekt kein gültiger Ordner direkt unter ${ORDNER_WURZEL}.`;
+
+// Was beim Knopf zur KI steht: ihr Name und der Ordner, am Handy auch sein kurzer Name zum Auswählen.
+function zielOrdner(pfad, amPc) {
   const ordner = element('p');
   ordner.append(element('code', pfad));
   const ziel = [element('p', KI_ORDNER), ordner];
@@ -118,8 +116,16 @@ function weiterarbeiten({ pfad }) {
     kurz.append(element('code', pfad.slice(ORDNER_WURZEL.length + 1)));
     ziel.push(kurz);
   }
+  return ziel;
+}
+
+// Name der KI und Ordner stehen beim Knopf. Anzeige und Link kommen aus demselben Wert.
+function weiterarbeiten({ pfad }) {
+  const amPc = istPc(navigator.userAgent);
+  const adresse = weiterLink(pfad, amPc);
+  if (!adresse) return hinweis('weiter', OHNE_ORDNER);
   // Ohne neuen Tab: Die App übernimmt die Adresse, die Seite bleibt stehen.
-  return aktion('weiter', verweis('Weiterarbeiten', adresse, 'knopf haupt'), ...ziel);
+  return aktion('weiter', verweis('Weiterarbeiten', adresse, 'knopf haupt'), ...zielOrdner(pfad, amPc));
 }
 
 // Der Text steht lesbar da, darunter die Taste zum Kopieren und ihre Rückmeldung.
@@ -156,6 +162,7 @@ function oeffnen({ programm }) {
 }
 
 export const backlogAnker = p => `${anker(p)}/backlog`;
+export const sprintAnker = p => `${anker(p)}/sprint`;
 
 const OHNE_BACKLOG = 'Für dieses Projekt fehlt das Backlog (backlog.md).';
 
@@ -239,50 +246,253 @@ export function zeigePaket(ziel, p, paket) {
   ziel.replaceChildren(verweis('Zurück zu den Paketen', paketeAnker(p), 'zurueck'), abschnitt);
 }
 
-// Die Beschreibung ist zugeklappt, damit die Liste überschaubar bleibt.
-function eintrag({ nr, titel, rest, prio }) {
+// Die fünf Wörter (Paket 042), in der Reihenfolge von Balken und Karte.
+const ZUSTAENDE = [
+  ['fertig', 'Fertig', 'ist umgesetzt'],
+  ['sprint', 'Im Sprint', 'wird gerade gebaut'],
+  ['offen', 'Offen', 'du entscheidest am Sprintanfang'],
+  ['spaeter', 'Später', 'bewusst zurückgestellt'],
+  ['verworfen', 'Verworfen', 'wird nicht gebaut'],
+];
+const OFFEN_SICHTBAR = 3;
+
+// Titel, darunter Nummer, Priorität und Herkunft. Mit Beschreibung ist die ganze Zeile zum Aufklappen.
+function eintrag({ nr, titel, rest, prio, herkunft, zusatz, pakete = [] }) {
+  const angaben = [element('span', titel, 'name'), element('span', [nr, prio, herkunft].filter(Boolean).join(', '), 'grau'),
+    ...(zusatz ? [element('span', zusatz, 'grau')] : []),
+    ...pakete.map(p => element('span', `Paket ${p.nr}, Stand: ${p.stand || 'fehlt'}`, 'grau'))];
   const zeile = element('li');
-  const kurz = `${nr} · ${titel}`;
-  if (!rest && !prio) {
-    zeile.textContent = kurz;
-    return zeile;
+  const kopf = element(rest ? 'summary' : 'div', '', 'eintrag');
+  kopf.append(...angaben);
+  if (!rest) zeile.append(kopf);
+  else {
+    const mehr = element('details');
+    mehr.append(kopf, element('p', rest, 'beschreibung'));
+    zeile.append(mehr);
   }
-  const mehr = element('details');
-  mehr.append(element('summary', kurz), ...(rest ? [element('p', rest)] : []), ...(prio ? [element('p', `Priorität: ${prio}`)] : []));
-  zeile.append(mehr);
   return zeile;
 }
 
-function gruppe(titel, zeilen, offen = false) {
-  const abschnitt = element('details', '', 'gruppe');
-  abschnitt.open = offen;
-  const kopf = element('summary');
-  kopf.append(element('h3', `${titel} (${zeilen.length})`));
+function eintragsliste(eintraege) {
   const liste = element('ul');
-  liste.append(...zeilen);
-  abschnitt.append(kopf, zeilen.length ? liste : element('p', 'nichts'));
+  liste.append(...eintraege.map(eintrag));
+  return liste;
+}
+
+// Balken und Zeilen. Nicht Zugeordnete haben nur dann eine Zeile und ein Stück im Balken, wenn es welche gibt.
+function fortschritt(b) {
+  const arten = [...ZUSTAENDE, ...(b.sonst.length ? [['sonst', 'Nicht zugeordnet', 'siehe darunter']] : [])];
+  const balken = element('div', '', 'balken');
+  // Dieselben Zahlen stehen darunter als Text.
+  balken.setAttribute('aria-hidden', 'true');
+  balken.append(...arten.filter(([art]) => b[art].length).map(([art]) => {
+    const stueck = element('i', '', `farbe-${art}`);
+    stueck.style.flexGrow = b[art].length;
+    return stueck;
+  }));
+  const zeilen = element('ul');
+  zeilen.append(...arten.map(([art, wort, erklaerung]) => {
+    const zeile = element('li', '', `zahl-${art}`);
+    const farbe = element('i', '', `farbe-${art}`);
+    farbe.setAttribute('aria-hidden', 'true');
+    const text = element('span', '', 'wort');
+    text.append(wort, ' ', element('span', erklaerung, 'grau'));
+    zeile.append(farbe, text, element('strong', String(b[art].length)));
+    return zeile;
+  }));
+  const karte = element('div', '', 'kasten fortschritt');
+  karte.append(element('p', `${b.fertig.length} von ${b.anzahl} fertig`, 'summe'), balken, zeilen);
+  return karte;
+}
+
+function backlogGruppe(art, titel, ...inhalt) {
+  const abschnitt = element('section', '', `backlog-gruppe gruppe-${art}`);
+  const karte = element('div', '', 'kasten');
+  karte.append(...inhalt);
+  abschnitt.append(element('h3', titel), karte);
   return abschnitt;
+}
+
+function offene(eintraege) {
+  if (!eintraege.length) return [element('p', 'nichts', 'leer')];
+  const inhalt = [eintragsliste(eintraege.slice(0, OFFEN_SICHTBAR))];
+  const rest = eintraege.slice(OFFEN_SICHTBAR);
+  if (rest.length) {
+    const mehr = element('details', '', 'weitere-punkte');
+    mehr.append(element('summary', `${rest.length} weitere anzeigen`), eintragsliste(rest));
+    inhalt.push(mehr);
+  }
+  return inhalt;
+}
+
+// Eine zugeklappte Zeile unter "Der Rest".
+function restZeile(art, wort, grau, eintraege) {
+  const reihe = element('summary', '', 'reihe');
+  const inhalt = element('span', '', 'inhalt');
+  inhalt.append(element('span', `${wort} (${eintraege.length})`, 'name'), element('span', grau, 'grau'));
+  const pfeil = element('span', '›', 'pfeil');
+  pfeil.setAttribute('aria-hidden', 'true');
+  reihe.append(inhalt, pfeil);
+  const mehr = element('details', '', `rest-${art}`);
+  mehr.append(reihe, eintraege.length ? eintragsliste(eintraege) : element('p', 'nichts', 'leer'));
+  return mehr;
 }
 
 export function zeigeBacklog(ziel, p) {
   const abschnitt = element('section', '', 'projekt backlog');
-  abschnitt.append(element('h2', `${p.name}: Backlog`));
+  abschnitt.append(element('h2', 'Backlog'));
   // Wurde beim Kopieren etwas zurückgehalten, kann das Backlog hier alt sein.
   if (p.kopie?.grund) abschnitt.append(element('p', p.kopie.grund, 'warnung'));
   const b = p.backlog;
   if (!b) abschnitt.append(element('p', OHNE_BACKLOG, 'warnung'));
   else {
     if (b.ohneTabelle) abschnitt.append(element('p', 'In backlog.md ist keine Tabelle in der Form des Leitstands zu finden.', 'warnung'));
+    abschnitt.append(fortschritt(b));
+    if (b.sonst.length) {
+      const liste = element('ul');
+      liste.append(...b.sonst.map(text => element('li', text, 'eintrag')));
+      abschnitt.append(backlogGruppe('sonst', `Nicht zugeordnet (${b.sonst.length})`, liste));
+    }
     abschnitt.append(
-      element('p', `${b.anzahl} Einträge in der Datei`),
-      gruppe('Zu entscheiden', b.entscheiden.map(eintrag), true),
-      ...(b.sonst.length ? [gruppe('Nicht zugeordnet', b.sonst.map(text => element('li', text)), true)] : []),
-      gruppe('Später', b.spaeter.map(eintrag)),
-      gruppe('Schon Paket', b.paket.map(eintrag)),
-      gruppe('Verworfen', b.verworfen.map(eintrag)),
+      backlogGruppe('sprint', `Im Sprint (${b.sprint.length})`,
+        b.sprint.length ? eintragsliste(b.sprint) : element('p', 'Gerade wird nichts gebaut.', 'leer')),
+      backlogGruppe('offen', `Offen (${b.offen.length})`, ...offene(b.offen)),
+      backlogGruppe('rest', 'Der Rest',
+        restZeile('spaeter', 'Später', 'bewusst zurückgestellt', b.spaeter),
+        restZeile('fertig', 'Fertig', 'mit Paketnummer', b.fertig),
+        restZeile('verworfen', 'Verworfen', 'wird nicht gebaut', b.verworfen)),
     );
   }
-  ziel.replaceChildren(verweis('Zurück zum Projekt', anker(p), 'zurueck'), abschnitt);
+  ziel.replaceChildren(zurueckLink(p.name, anker(p)), abschnitt);
+}
+
+// Ab hier "Sprint planen" (Paket 044).
+function optionsKarte(option, plan, ...davor) {
+  const zustand = nr => plan.zeilen.find(z => z.nr === nr);
+  const liste = element('ul');
+  liste.append(...option.eintraege.map(({ nr, titel }) => {
+    const z = zustand(nr);
+    return element('li', `${nr}: ${titel}${z && !z.waehlbar ? ` (nicht wählbar: ${z.zustand})` : ''}`);
+  }));
+  const karte = element('div', '', 'block option');
+  karte.dataset.option = option.buchstabe;
+  const angabe = (name, ...inhalt) => [element('h4', name), ...inhalt];
+  karte.append(element('h3', `Option ${option.buchstabe}: ${option.titel || 'Titel fehlt'}`), ...davor,
+    ...(option.ziel ? angabe('Sprintziel', element('p', option.ziel)) : []),
+    ...(option.eintraege.length ? angabe('Einträge', liste) : []),
+    ...(option.ausprobieren.length ? angabe('Danach kannst du ausprobieren', aufzaehlung(option.ausprobieren)) : []),
+    ...(option.bleibt ? angabe('Bleibt liegen', element('p', option.bleibt)) : []));
+  return karte;
+}
+
+// Die ganze Zeile ist die Beschriftung des Kästchens.
+function wahlzeile({ nr, titel, vorschlag, grund, zustand, waehlbar }) {
+  const kasten = element('input');
+  kasten.type = 'checkbox';
+  kasten.value = nr;
+  kasten.disabled = !waehlbar;
+  const inhalt = element('span', '', 'inhalt');
+  inhalt.append(element('span', `${nr} · ${titel || 'Titel fehlt'}`, 'name'),
+    element('span', [vorschlag && `Vorschlag: ${vorschlag}`, grund].filter(Boolean).join(', '), 'grau'),
+    element('span', `Im Backlog: ${zustand}${waehlbar ? '' : ', nicht wählbar'}`, 'grau'));
+  const beschriftung = element('label');
+  beschriftung.append(kasten, inhalt);
+  const zeile = element('li');
+  zeile.append(beschriftung);
+  return zeile;
+}
+
+// Was in der Karte unter der Auswahl steht (Paket 045): erst der ganze Text, dann der Knopf, dann der Ausweg zum Kopieren.
+function anKi(pfad, auswahl) {
+  if (!auswahl.nummern.length) return [element('p', 'Noch kein Knopf: Wähle zuerst eine Option oder einzelne Einträge.', 'grau')];
+  const inhalt = sprintText(auswahl);
+  if (!inhalt) return [element('p', 'Kein Knopf: Sprint-Nummer, Option oder Eintragsnummern haben nicht die feste Form.', 'warnung')];
+  const amPc = istPc(navigator.userAgent);
+  const adresse = sprintLink(pfad, amPc, auswahl);
+  const [lesbar, taste, rueckmeldung] = zumKopieren(inhalt);
+  const knopf = adresse
+    ? aktion('weiter', verweis(AN_KI.knopf, adresse, 'knopf haupt'), ...zielOrdner(pfad, amPc))
+    : element('p', OHNE_ORDNER, 'warnung');
+  return [lesbar, knopf, taste, rueckmeldung];
+}
+
+// Gemerkt wird die Auswahl am Sprint-Vorschlag, nicht in der Seite: Beim Drehen zeichnet die App neu.
+function auswaehlen(p, abschnitt) {
+  const { sprint } = p;
+  const plan = planung(sprint, p.backlog);
+  const auswahl = sprint.auswahl ??= leereAuswahl();
+  const stand = element('div', '', 'auswahl');
+  stand.setAttribute('role', 'status');
+  const uebergabe = block(AN_KI.titel);
+  uebergabe.classList.add('an-ki');
+  const knoepfe = [];
+
+  const auffrischen = () => {
+    const { option, geaendert, nummern } = auswahlStand(auswahl, plan);
+    for (const kasten of abschnitt.querySelectorAll('input[type=checkbox]')) kasten.checked = nummern.includes(kasten.value);
+    for (const [knopf, buchstabe] of knoepfe) knopf.setAttribute('aria-pressed', String(buchstabe === option));
+    const anzahl = `${nummern.length} ${nummern.length === 1 ? 'Eintrag' : 'Einträge'}`;
+    const wahl = option ? `Option ${option}${geaendert ? ', geändert' : ''}, ` : '';
+    stand.replaceChildren(element('p', option || nummern.length ? `Ausgewählt: ${wahl}${anzahl}` : 'Noch nichts ausgewählt.', 'summe'),
+      ...(nummern.length ? [element('p', nummern.join(', '), 'grau')] : []));
+    // Anzeige und Link entstehen bei jeder Änderung neu aus derselben Auswahl.
+    uebergabe.replaceChildren(uebergabe.firstChild, ...anKi(p.pfad, { nummer: sprint.nummer, option, nummern }));
+  };
+
+  if (!p.backlog) abschnitt.append(element('p', `${OHNE_BACKLOG} Deshalb ist nichts wählbar.`, 'warnung'));
+  abschnitt.append(...plan.optionen.map(option => {
+    const knopf = element('button', `Option ${option.buchstabe} wählen`);
+    knopf.type = 'button';
+    knopf.addEventListener('click', () => {
+      waehleOption(auswahl, plan, option.buchstabe);
+      auffrischen();
+    });
+    knoepfe.push([knopf, option.buchstabe]);
+    return optionsKarte(option, plan, knopf);
+  }));
+  if (sprint.empfehlung.length) abschnitt.append(block('Empfehlung', ...fliesstext(sprint.empfehlung)));
+  if (plan.fehlen.length) {
+    abschnitt.append(element('p', `Offen im Backlog, fehlt im Vorschlag: ${plan.fehlen.map(e => `${e.nr} ${e.titel}`).join(', ')}`, 'warnung'));
+  }
+  if (plan.zeilen.length) {
+    const liste = element('ul', '', 'kasten wahlliste');
+    liste.append(...plan.zeilen.map(wahlzeile));
+    liste.addEventListener('change', ereignis => {
+      schalte(auswahl, plan, ereignis.target.value);
+      auffrischen();
+    });
+    abschnitt.append(element('h3', 'Alle offenen und späteren Einträge', 'gruppe'), liste);
+  }
+  abschnitt.append(stand, uebergabe);
+  auffrischen();
+}
+
+export function zeigeSprint(ziel, p) {
+  const { sprint } = p;
+  const abschnitt = element('section', '', 'projekt sprint');
+  abschnitt.append(element('h2', 'Sprint planen'), element('p', `Sprint ${sprint.nummer}`, 'grau'));
+  // Wurde beim Kopieren etwas zurückgehalten, kann der Vorschlag hier alt sein.
+  if (p.kopie?.grund) abschnitt.append(element('p', p.kopie.grund, 'warnung'));
+  if (sprint.art === 'vorschlag') {
+    if (sprint.fehlt.length) {
+      abschnitt.append(element('p', `In der Sprint-Datei fehlt oder ist unlesbar: ${sprint.fehlt.join('; ')}`, 'warnung'));
+    }
+    auswaehlen(p, abschnitt);
+  } else if (sprint.art === 'entschieden') {
+    abschnitt.append(block('Entscheidung', element('p', sprint.stand)));
+    const option = sprint.optionen.find(o => o.buchstabe === sprint.gewaehlt);
+    if (option) abschnitt.append(optionsKarte(option, { zeilen: [] }));
+  } else abschnitt.append(element('p', 'Es gibt keinen offenen Vorschlag.'));
+  ziel.replaceChildren(zurueckLink(p.name, anker(p)), abschnitt);
+}
+
+// "‹ Name": Der Pfeil ist nur Zierde.
+function zurueckLink(text, ziel, klasse = '') {
+  const link = verweis('', ziel, `zurueck klein ${klasse}`.trim());
+  const pfeil = element('span', '‹ ');
+  pfeil.setAttribute('aria-hidden', 'true');
+  link.append(pfeil, text);
+  return link;
 }
 
 // Liste mit Anzahl. Ab dem fünften Punkt ist der Rest zugeklappt. null: Die Angabe fehlt. Leer: Es gibt nichts.
@@ -323,7 +533,7 @@ function risikoliste({ text, risiken }) {
 function mehrZumProjekt(p) {
   const liste = element('ul', '', 'kasten');
   liste.append(...mehrZeilen(p).map(({ art, titel, grau, warnung }) => {
-    const ziel = { pakete: paketeAnker, backlog: backlogAnker }[art];
+    const ziel = { pakete: paketeAnker, backlog: backlogAnker, sprint: sprintAnker }[art];
     const reihe = ziel ? verweis('', ziel(p), 'reihe') : element('summary', '', 'reihe');
     const inhalt = element('span', '', 'inhalt');
     inhalt.append(element('span', titel, 'name'), element('span', grau, warnung ? 'grau warnung' : 'grau'));
@@ -383,11 +593,7 @@ export function zeigeProjekt(ziel, p) {
   rechts.append(mehrZumProjekt(p));
   spalten.append(rechts);
   abschnitt.append(spalten);
-  const zurueck = verweis('', '#', 'zurueck projekte');
-  const pfeil = element('span', '‹ ');
-  pfeil.setAttribute('aria-hidden', 'true');
-  zurueck.append(pfeil, 'Projekte');
-  ziel.replaceChildren(zurueck, abschnitt);
+  ziel.replaceChildren(zurueckLink('Projekte', '#', 'projekte'), abschnitt);
 }
 
 // Drei Lichter: oben ich, Mitte die KI, unten pausiert. Was die Farbe sagt, hört auch ein Vorleseprogramm.

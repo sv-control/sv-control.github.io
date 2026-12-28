@@ -11,6 +11,10 @@
   /* Gelb als Schrift und Linie braucht auf Hell mehr Kontrast. */
   --gelbtext: #855a00;
   --gelbrand: #b57b00;
+  /* Balken der Backlog-Seite (Paket 042). */
+  --blau: #3d7cb0;
+  --spaeter: #84949a;
+  --verworfen: #c3cdd1;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,6 +28,9 @@
     --knopfrand: #55656b;
     --gelbtext: #ffb000;
     --gelbrand: #ffb000;
+    --blau: #7fb2d8;
+    --spaeter: #5f7077;
+    --verworfen: #39464b;
   }
 }
 
@@ -298,8 +305,7 @@ a {
 }
 
 .block,
-.pakete,
-.gruppe {
+.pakete {
   margin: 0.875rem 0;
   padding: 0.875rem 1rem;
   border: 1px solid var(--rand);
@@ -307,20 +313,11 @@ a {
   background: var(--karte);
 }
 
-.block > h3,
-.gruppe summary h3 {
+.block > h3 {
   margin-top: 0;
   color: var(--leise);
   font-size: 0.9375rem;
   line-height: 1.375rem;
-}
-
-.gruppe > summary {
-  padding: 0;
-}
-
-.gruppe[open] > summary {
-  margin-bottom: 0.5rem;
 }
 
 .pakete strong {
@@ -363,23 +360,6 @@ summary {
   padding: 0.75rem 0;
   margin-bottom: 0.25rem;
   color: var(--leise);
-}
-
-.gruppe summary h3 {
-  display: inline;
-}
-
-.gruppe ul {
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
-.gruppe li {
-  margin-bottom: 0.35rem;
-}
-
-.gruppe li summary {
-  padding: 0.35rem 0;
 }
 
 .pakete {
@@ -431,7 +411,7 @@ summary {
 }
 
 /* Die Projektseite (Paket 031) */
-.zurueck.projekte {
+.zurueck.klein {
   margin: 0;
   font-size: 0.875rem;
   line-height: 1.25rem;
@@ -601,7 +581,8 @@ summary {
 }
 
 .reihe:focus-visible,
-.weitere-punkte > summary:focus-visible {
+.weitere-punkte > summary:focus-visible,
+summary.eintrag:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: -3px;
 }
@@ -632,6 +613,270 @@ details[open] > .reihe .pfeil {
   color: var(--leise);
   font-size: 0.875rem;
   line-height: 1.25rem;
+}
+
+/* Die Backlog-Seite (Paket 042) */
+#seite .backlog > h2 {
+  margin: 0 0 0.875rem;
+}
+
+.fortschritt {
+  padding: 0.875rem 1rem;
+}
+
+#seite .fortschritt .summe {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.625rem;
+}
+
+.balken {
+  display: flex;
+  height: 0.875rem;
+  margin: 0.75rem 0 0.625rem;
+  overflow: hidden;
+  border-radius: 0.4375rem;
+  background: var(--grund);
+}
+
+.balken i {
+  flex-basis: 0;
+  min-width: 2px;
+}
+
+.fortschritt ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fortschritt li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  padding: 0.1875rem 0;
+  line-height: 1.4375rem;
+}
+
+/* Hier trennen keine Linien. */
+.kasten.fortschritt li + li {
+  border-top: 0;
+}
+
+/* Das Farbfeld steht mittig zur ersten Zeile, auch wenn die Erklärung darunter rückt. */
+.fortschritt li > i {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 0.34375rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+}
+
+.fortschritt .wort {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Passt die Erklärung nicht neben das Wort (schmales Handy, große Schrift), rückt sie als Ganzes darunter. */
+.fortschritt .wort .grau {
+  display: inline-block;
+}
+
+.farbe-fertig {
+  background: #2ea043;
+}
+
+.farbe-sprint {
+  background: var(--blau);
+}
+
+.farbe-offen {
+  background: var(--text);
+}
+
+.farbe-spaeter {
+  background: var(--spaeter);
+}
+
+.farbe-verworfen {
+  background: var(--verworfen);
+}
+
+.farbe-sonst {
+  background: var(--gelbrand);
+}
+
+.backlog-gruppe {
+  margin-top: 1.375rem;
+}
+
+.backlog-gruppe > h3 {
+  margin: 0 0 0.5rem;
+  color: var(--leise);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.backlog-gruppe ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eintrag {
+  display: block;
+  padding: 0.875rem 1rem;
+  list-style: none;
+}
+
+summary.eintrag::-webkit-details-marker {
+  display: none;
+}
+
+.eintrag > span {
+  display: block;
+}
+
+.eintrag .name {
+  font-weight: 600;
+  line-height: 1.4375rem;
+}
+
+#seite .backlog .beschreibung {
+  margin: 0;
+  padding: 0 1rem 0.875rem;
+}
+
+#seite .backlog-gruppe .leer {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.gruppe-offen .weitere-punkte > summary {
+  min-height: 1.25rem;
+}
+
+/* Die Zeilen unter "Der Rest" und ihre Einträge trennt dieselbe Linie. */
+.gruppe-rest .kasten > details + details,
+.gruppe-rest details[open] > ul,
+.gruppe-rest details[open] > .leer {
+  border-top: 1px solid var(--rand);
+}
+
+.gruppe-rest details > ul {
+  background: var(--grund);
+}
+
+/* "Sprint planen" (Paket 044) */
+#seite .sprint > h2 {
+  margin: 0;
+}
+
+.option h3,
+.option h4 {
+  margin: 0;
+}
+
+.option h3 {
+  font-size: 1rem;
+  line-height: 1.4375rem;
+}
+
+.block.option > h3 {
+  color: var(--text);
+}
+
+.option h4 {
+  margin-top: 0.75rem;
+  color: var(--leise);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.option button {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.option button[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--gewaehlt);
+}
+
+.sprint > .gruppe {
+  margin: 1.375rem 0 0.5rem;
+  color: var(--leise);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.wahlliste label {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  cursor: pointer;
+}
+
+/* Die allgemeine Regel für Eingaben passt nicht auf ein Kästchen. Gelb heißt "du bist dran", deshalb keins. */
+.wahlliste input {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  min-height: 0;
+  margin: 1px 0 0;
+  padding: 0;
+  accent-color: var(--text);
+}
+
+.wahlliste input:disabled,
+.wahlliste input:disabled + .inhalt {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.wahlliste .name {
+  font-weight: 600;
+  line-height: 1.4375rem;
+}
+
+/* Bleibt beim Scrollen unten stehen. */
+.auswahl {
+  position: sticky;
+  bottom: 0;
+  max-height: 30vh;
+  margin-top: 0.875rem;
+  padding: 0.875rem 1rem;
+  overflow-y: auto;
+  border: 1px solid var(--knopfrand);
+  border-radius: 0.625rem;
+  background: var(--karte);
+}
+
+#seite .auswahl p {
+  margin: 0;
+}
+
+.auswahl .summe {
+  font-weight: 600;
+}
+
+/* Der Knopf zur KI mit der Auswahl (Paket 045). */
+.an-ki pre {
+  margin: 0.5rem 0;
+}
+
+/* Schmal und mit großer Schrift darf die Beschriftung umbrechen. */
+.an-ki .aktion .knopf {
+  white-space: normal;
+}
+
+.an-ki button {
+  margin-top: 1rem;
 }
 
 /* Wechsel zwischen Projekten und Fabrik */
