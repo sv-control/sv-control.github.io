@@ -85,12 +85,31 @@ function aufzaehlung(eintraege) {
   return liste;
 }
 
-// Absätze und Listen in der Reihenfolge des Stands.
+// Eine Tabelle als Liste: je Zeile ein Punkt, je Zelle eine Zeile mit ihrer Überschrift. So rollt am Handy nichts
+// seitlich (B-142).
+function tabelle({ kopf, zeilen }) {
+  const liste = element('ul', '', 'tabelle');
+  liste.append(...zeilen.map(zellen => {
+    const punkt = element('li');
+    zellen.forEach((zelle, i) => {
+      if (!zelle) return;
+      const feld = element('div');
+      if (kopf[i]) feld.append(element('span', `${kopf[i]}: `, 'spalte'));
+      feld.append(zelle);
+      punkt.append(feld);
+    });
+    return punkt;
+  }).filter(punkt => punkt.hasChildNodes()));
+  return liste;
+}
+
+// Absätze, Listen und Tabellen in der Reihenfolge des Stands.
 function fliesstext(stuecke) {
   const teile = [];
   let art = 'p';
   for (const stueck of stuecke) {
     if (stueck.art === 'p') teile.push(element('p', stueck.text));
+    else if (stueck.art === 'tabelle') teile.push(tabelle(stueck));
     else {
       if (art !== stueck.art) teile.push(element(stueck.art));
       teile.at(-1).append(element('li', stueck.text));
@@ -99,10 +118,6 @@ function fliesstext(stuecke) {
   }
   return teile;
 }
-
-// null: Die Angabe fehlt. Leer: Es gibt nichts.
-const punktliste = (titel, eintraege, was) => block(titel,
-  eintraege === null ? fehlt(was) : eintraege.length ? aufzaehlung(eintraege) : element('p', 'nichts'));
 
 const OHNE_ORDNER = `Kein Knopf: In projekte.md steht für dieses Projekt kein gültiger Ordner direkt unter ${ORDNER_WURZEL}.`;
 
@@ -482,7 +497,8 @@ function nummernZusammen(wurzel) {
 function auswaehlen(p, abschnitt) {
   const { sprint } = p;
   const plan = planung(sprint, p.backlog);
-  const auswahl = sprint.auswahl ??= leereAuswahl();
+  sprint.auswahl ??= leereAuswahl();
+  const { auswahl } = sprint;
   const leiste = element('div', '', 'auswahl');
   const stand = element('div');
   stand.setAttribute('role', 'status');
@@ -770,19 +786,29 @@ export function zeigeUebersicht(ziel, daten, gewaehlt) {
 // Ab hier die Fabrik-Seite (Paket 038).
 export const FABRIK_ANKER = '#fabrik';
 
-// Ein Projekt an seiner Station, mit Ampel. Die ganze Fläche führt zum Projekt.
-function station(p) {
+// Ein Projekt mit Ampel, an seiner Station oder unter "Pausiert". Die ganze Fläche führt zum Projekt.
+function station(p, grau = SIGNALE[p.signal]) {
   const link = verweis('', anker(p), 'station');
   const inhalt = element('span', '', 'inhalt');
-  inhalt.append(element('span', p.name, 'name'), element('span', SIGNALE[p.signal], 'grau'));
+  inhalt.append(element('span', p.name, 'name'), element('span', grau, 'grau'));
   link.append(ampel(p.signal), inhalt);
   return link;
 }
 
 function phasenKarte({ nr, name, wer, projekte }) {
   const karte = element('li', '', 'phase');
-  karte.append(element('h4', `${nr} ${name}`), element('p', wer, 'grau'), ...projekte.map(station));
+  karte.append(element('h4', `${nr} ${name}`), element('p', wer, 'grau'), ...projekte.map(x => station(x)));
   return karte;
+}
+
+// Nur wenn etwas ruht (Paket 072). Die Überschrift sagt "pausiert", darunter steht die letzte Phase.
+function ruhendTeil(pausiert) {
+  if (!pausiert.length) return [];
+  const teil = element('div', '', 'pausiert');
+  const karte = element('div', '', 'ruhend');
+  karte.append(...pausiert.map(p => station(p, p.letztePhase === null ? 'Phase nicht erkennbar' : `Zuletzt: Phase ${p.letztePhase}`)));
+  teil.append(element('h3', 'Pausiert', 'abschnitt'), karte);
+  return [teil];
 }
 
 function rollenKarte({ name, aufgabe, modell, aufwand, ki }) {
@@ -819,7 +845,7 @@ function etwasAendern() {
 }
 
 export function zeigeFabrik(ziel, { fabrik, projekte }) {
-  const { gruppen, ohne } = stationen(fabrik, projekte);
+  const { gruppen, ohne, pausiert } = stationen(fabrik, projekte);
   const abschnitt = element('section', '', 'fabrik');
   const kopfzeile = element('div', '', 'fabrik-kopf');
   const titel = element('div');
@@ -832,7 +858,7 @@ export function zeigeFabrik(ziel, { fabrik, projekte }) {
   abschnitt.append(...fabrik.hinweise.map(text => element('p', text, 'warnung')));
   if (ohne.length) {
     const rest = element('div', '', 'ohne');
-    rest.append(element('h3', 'Station nicht erkennbar', 'warnung'), ...ohne.map(station));
+    rest.append(element('h3', 'Station nicht erkennbar', 'warnung'), ...ohne.map(x => station(x)));
     abschnitt.append(rest);
   }
   for (const g of gruppen) {
@@ -846,6 +872,6 @@ export function zeigeFabrik(ziel, { fabrik, projekte }) {
       abschnitt.append(liste);
     }
   }
-  abschnitt.append(...rollenTeil(fabrik));
+  abschnitt.append(...ruhendTeil(pausiert), ...rollenTeil(fabrik));
   ziel.replaceChildren(abschnitt);
 }

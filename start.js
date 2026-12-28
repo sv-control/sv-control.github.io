@@ -119,6 +119,7 @@ async function lade() {
   if (fehler === 'falscher-schluessel') {
     schluessel = '';
     entferneSchluessel();
+    leereAdresse();
     return zeige({ mitEingabe: true, text: fehlertext(fehler) });
   }
   // Bei Störungen bleibt der Schlüssel, damit man ihn nicht neu eintippen muss.
@@ -205,7 +206,7 @@ eingabe.addEventListener('submit', ereignis => {
   lade();
 });
 erneut.addEventListener('click', lade);
-// Die Adresse nennt den Ordner des Projekts. Ohne Schlüssel bleibt er dort nicht stehen (B-062).
+// Die Adresse nennt den Ordner des Projekts. Ohne Schlüssel bleibt er dort nicht stehen (B-062, B-138).
 function leereAdresse() {
   history.replaceState(null, '', location.pathname + location.search);
 }

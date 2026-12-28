@@ -1,6 +1,6 @@
 // Die Fabrik (Paket 038 und 039): reine Funktionen. Text aus SV-Stand hinein, Phasen, Tore, Rollen und Hinweise heraus.
 // Die App kennt nur den Aufbau der Dateien, kein Text daraus steht hier (Entscheidung 012).
-import { feld, ohneZeichen, zeilenUnter, leseKopie } from './leser.js';
+import { feld, ohneZeichen, zeilenUnter, leseKopie, signal } from './leser.js';
 
 // Der Kopierauftrag legt die Dateien nebeneinander in den Ordner von SV Control.
 const ORDNER = 'sv-control';
@@ -198,8 +198,15 @@ function phaseVon(text) {
   return treffer && !wert.includes('|') ? Number(treffer[1]) : null;
 }
 
-// Jedes Projekt genau einmal: bei seiner Phase oder in "ohne".
-export function stationen({ gruppen }, projekte) {
+// Jedes Projekt genau einmal: unter "pausiert", bei seiner Phase oder in "ohne".
+export function stationen({ gruppen }, alle) {
+  const ruht = x => signal(x.text ?? '') === 'weiss';
+  const projekte = alle.filter(x => !ruht(x));
+  // Bei doppelter Nummer gilt wie an den Stationen die erste Phase.
+  const letzte = nr => {
+    const p = gruppen.flatMap(g => g.phasen).find(x => x.nr === nr);
+    return p ? `${p.nr} ${p.name}` : null;
+  };
   const bekannt = new Set(gruppen.flatMap(g => g.phasen.map(p => p.nr)));
   const vergeben = new Set(); // bei doppelter Nummer steht das Projekt nur an der ersten Phase
   const an = nr => {
@@ -210,5 +217,6 @@ export function stationen({ gruppen }, projekte) {
   return {
     gruppen: gruppen.map(g => ({ ...g, phasen: g.phasen.map(p => ({ ...p, projekte: an(p.nr) })) })),
     ohne: projekte.filter(x => !bekannt.has(phaseVon(x.text))),
+    pausiert: alle.filter(ruht).map(x => ({ ...x, letztePhase: letzte(phaseVon(x.text)) })),
   };
 }

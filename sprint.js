@@ -38,8 +38,10 @@ function leseOption(buchstabe, titel, zeilen, fehlt) {
   let laufend = null;
   for (const zeile of zeilen) {
     const marke = /^\*\*([^*]+?):?\*\*:?[ \t]*(.*)$/.exec(zeile.trim());
-    if (marke) werte.set(marke[1].trim(), laufend = [marke[2]]);
-    else laufend?.push(zeile);
+    if (marke) {
+      laufend = [marke[2]];
+      werte.set(marke[1].trim(), laufend);
+    } else laufend?.push(zeile);
   }
   const von = name => werte.get(name) ?? [];
   // Ein Absatz: bis zur ersten Leerzeile nach seinem Anfang.

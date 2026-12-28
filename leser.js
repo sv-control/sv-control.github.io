@@ -157,11 +157,13 @@ export function absatz(text, titel) {
 const NICHTS = /^(?:(?:noch|derzeit|aktuell|zurzeit|momentan) +)?(?:nichts|keine[sr]?)(?: +(?:offen(?:e[n]?)?|neues|weiteres|mehr|wichtiges|dringendes|punkte|fragen|auszuprobieren|zu (?:tun|entscheiden|prüfen|testen|klicken)))*(?=$|[.,;:!]| *\()/i;
 // Mit Satzzeichen dahinter bleibt es nur bei einem kurzen Zusatz "nichts" (B-063): höchstens drei Wörter, eine Klammer
 // zählt nicht mit. Ohne Satzzeichen ("nichts bis zum Release-Tor") zählt der Rest nicht als Zusatz.
+// Eine Nummer ("B-001", "Tor 1") ist eine Aufforderung, auch ohne "bitte" (B-137).
 const ZUSATZ_WOERTER = 3;
 function nurNichts(wert) {
   const nichts = NICHTS.exec(wert);
   if (!nichts || /(?:außer|\baber\b|\bbis auf\b|\bnur\b|\bbitte\b)/i.test(wert)) return false;
   const zusatz = wert.slice(nichts[0].length).replace(/\([^()]*\)/g, ' ');
+  if (/\bB-\d|\bTor +\d/.test(zusatz)) return false;
   return !/^[.,;:!]/.test(zusatz) || (zusatz.match(/[\p{L}\p{N}]\S*/gu)?.length ?? 0) <= ZUSATZ_WOERTER;
 }
 const zaehlt = wert => wert !== '' && !/^[-–—]+$/.test(wert) && !nurNichts(wert);
@@ -169,8 +171,11 @@ const PUNKT = /^([ \t]*)([-*+]|\d+[.)])(?:[ \t]+(.*))?$/;
 
 // Andere Gruppen aus der Vorlage und den Projekten. Was dort steht, zählt nicht und fehlt auch nicht.
 // Nur mit Doppelpunkt ist es eine Gruppe, sonst ein Punkt, der so anfängt (B-063): am Zeilenende oder direkt nach dem Namen.
-const ANDERE = new RegExp(String.raw`^(?:getroffene|vorschläge|selbst|sonstiges)(?!\p{L}).*:$`
-  + String.raw`|^(?:getroffene(?: +annahmen)?|vorschläge(?: +für +\p{L}+ +\p{L}+)?|selbst(?: +klicken)?|sonstiges)(?: *\([^()]*\))? *:`, 'iu');
+const ANDERE = new RegExp(String.raw`^(?:getroffene|vorschläge|selbst +klicken|sonstiges)(?!\p{L}).*:$`
+  + String.raw`|^(?:getroffene(?: +annahmen)?|vorschläge(?: +für +\p{L}+ +\p{L}+)?|selbst +klicken|sonstiges)(?: *\([^()]*\))? *:`, 'iu');
+// "Selbst:" ohne "klicken" ist nur ohne Text dahinter eine Gruppe. Sonst wird die Zeile gezeigt (B-137).
+const SELBST = /^selbst(?: *\([^()]*\))? *:(.*)$/i;
+const andereGruppe = inhalt => ANDERE.test(inhalt) || (SELBST.test(inhalt) && !zaehlt(SELBST.exec(inhalt)[1].trim()));
 
 // Die Punkte unter "Ausprobieren:" und "Entscheiden:", je mit Unterpunkten. null heißt: Die Gruppe fehlt.
 // "sonst": was sich keiner Gruppe zuordnen lässt. Es wird gezeigt, damit nichts unbemerkt verschwindet.
@@ -212,7 +217,7 @@ export function gruppen(text) {
         punkt = null;
         stil = kopf[2].trim() ? 'tief' : null;
         if (stil) nimm(kopf[2].trim());
-      } else if (ANDERE.test(inhalt)) {
+      } else if (andereGruppe(inhalt)) {
         andere = true;
         name = null;
         punkt = null;
@@ -220,7 +225,7 @@ export function gruppen(text) {
         stil = 'flach'; // Punkte ohne Einrückung, auch mit Doppelpunkt am Ende
         ohneEinzug = true;
         nimm(inhalt);
-      } else if (!(andere && ohneEinzug)) {
+      } else if (!(andere && ohneEinzug) || /^selbst(?!\p{L}).*:/iu.test(inhalt)) {
         andere = false;
         name = null;
         punkt = null;
@@ -242,24 +247,48 @@ export function gruppen(text) {
   return gefunden;
 }
 
-// Ein ganzer Abschnitt als Absätze ('p') und Listenpunkte ('ul', 'ol').
+// Ein ganzer Abschnitt als Absätze ('p'), Listenpunkte ('ul', 'ol') und Tabellen ('tabelle', B-142).
 export const teile = (text, titel) => teileAus(zeilenUnter(text, titel));
+
+// Die Zeile unter dem Tabellenkopf, mit oder ohne Striche am Rand. Mindestens ein "|" muss dabei sein.
+const istTrennzeile = zeile => zeile.includes('|') && zeile.trim().replace(/^\||\|$/g, '').split('|')
+  .every(z => /^[ \t]*:?-+:?[ \t]*$/.test(z));
+const reihe = zeile => spalten(zeile.trim()).map(ohneZeichen);
 
 function teileAus(zeilen) {
   const liste = [];
   let offen = null; // nimmt Folgezeilen auf
-  for (const zeile of zeilen) {
+  let tabelle = null; // nimmt weitere Zeilen auf
+  for (let i = 0; i < zeilen.length; i++) {
+    const zeile = zeilen[i];
+    if (tabelle && zeile.trim() && zeile.includes('|')) {
+      if (!istTrennzeile(zeile)) tabelle.zeilen.push(reihe(zeile));
+      continue;
+    }
+    tabelle = null;
+    const mitKopf = zeile.includes('|') && istTrennzeile(zeilen[i + 1] ?? '');
+    if (mitKopf || zeile.trim().startsWith('|')) {
+      tabelle = { art: 'tabelle', kopf: mitKopf ? reihe(zeile) : [], zeilen: mitKopf || istTrennzeile(zeile) ? [] : [reihe(zeile)] };
+      liste.push(tabelle);
+      offen = null;
+      if (mitKopf) i++;
+      continue;
+    }
     const treffer = PUNKT.exec(zeile);
     const inhalt = ohneZeichen(treffer ? treffer[3] ?? '' : zeile.replace(/^#+[ \t]+/, ''));
     if (!inhalt) offen = null;
-    else if (!treffer && offen && !inhalt.startsWith('|')) offen.text += ` ${inhalt}`;
+    else if (!treffer && offen) offen.text += ` ${inhalt}`;
     else {
       offen = { art: !treffer ? 'p' : /\d/.test(treffer[2]) ? 'ol' : 'ul', text: inhalt };
       liste.push(offen);
     }
   }
-  return liste;
+  // Ein Kopf ohne Zeilen darunter ist selbst der Inhalt. Sonst ginge er verloren.
+  return liste.map(t => (t.art === 'tabelle' && !t.zeilen.length ? { ...t, kopf: [], zeilen: t.kopf.length ? [t.kopf] : [] } : t));
 }
+
+// Der Satz der Startseite: der erste Text, sonst die erste Zeile einer Tabelle.
+const erstes = stuecke => stuecke.find(s => s.art !== 'tabelle')?.text ?? stuecke[0]?.zeilen[0]?.filter(Boolean).join(', ') ?? '';
 
 export function punkte(text) {
   const { ausprobieren, entscheiden } = gruppen(text);
@@ -308,7 +337,9 @@ function kurztitel(zelle) {
 const TRENNZEILE = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+$/;
 // "\|" ist ein Strich im Text, keine Spaltengrenze.
 // Beginnt eine Zeile mit einer Nummer, auch als Überschrift, Zitat, Punkt oder Kästchen, darf sie nicht fehlen (B-075).
-const NUMMER = /^(?:(?:#|>|[-*+|]|\d+[.)]|\[[ xX]?\])[ \t]*)*[*_`~[(]*B-\d/;
+// Eine Reihe Sternchen passt nur an einer Stelle: als Aufzählungspunkt nur ganz und nur, wenn danach weder Zeichen noch
+// Nummer folgen. Sonst probiert das Muster jede Aufteilung durch (B-138).
+const NUMMER = /^(?:(?:#|>|[-+|]|\*+(?![*_`~(B]|\[(?![ xX]?\]))|\d+[.)]|\[[ xX]?\])[ \t]*)*[*_`~[(]*B-\d/;
 const spalten = zeile => zeile.replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(z => z.replaceAll('\\|', '|').trim());
 
 export function leseBacklog(text) {
@@ -440,7 +471,15 @@ function kriterien(zeilen) {
 }
 
 // Die Zeile mit dem Ergebnis: "Runde 2 …: zurück", auch "Abschluss", "Nachtrag" oder "Prüfung" (B-080).
-const ERGEBNIS = /\b(?:Runde \d+|Abschluss|Nachtrag|Prüfung)\b.*:[ \t]*(?:[Ff]ertig|[Zz]urück)\b(?![ \t]*\|)/;
+// Zwei Muster nacheinander: Eines mit ".*" dazwischen braucht bei sehr vielen "Prüfung:" zu lange (B-138).
+const ANLASS = /\b(?:Runde \d+|Abschluss|Nachtrag|Prüfung)\b/;
+const URTEIL = /:[ \t]*(?:[Ff]ertig|[Zz]urück)\b(?![ \t]*\|)/;
+function istErgebnis(zeile) {
+  const anlass = ANLASS.exec(zeile);
+  return !!anlass && URTEIL.test(zeile.slice(anlass.index + anlass[0].length));
+}
+// Steht so etwas direkt nach einem leeren "Fazit:", gibt es kein Fazit (B-140).
+const KEIN_FAZIT = /^(?:(?:Mängel|Selbst geprüft)\b.*:$|(?:Muss|Sollte|Kann)(?:-Mängel)?(?: *\([^()]*\))? *:)/;
 
 // Je Prüfrunde die Zeile mit dem Ergebnis und das Fazit, in der Reihenfolge der Datei.
 function runden(zeilen) {
@@ -458,10 +497,10 @@ function runden(zeilen) {
     } else if (!inhalt) {
       // Steht der Text erst nach einer Leerzeile hinter "Fazit:", wird noch auf ihn gewartet (B-080).
       if (fazit?.fazit) fazit = null;
-    } else if (!PUNKT.test(zeile) && ERGEBNIS.test(inhalt)) {
+    } else if (!beginn && !PUNKT.test(zeile) && istErgebnis(inhalt)) {
       liste.push({ kopf: inhalt, fazit: '' });
       fazit = null;
-    } else if (/^(?:[-*+]|\d+[.)])[ \t]|^\|/.test(inhalt) || (fazit && !fazit.fazit && /^(?:Mängel|Selbst geprüft)\b.*:$/.test(inhalt))) {
+    } else if (/^(?:[-*+]|\d+[.)])[ \t]|^\|/.test(inhalt) || (fazit && !fazit.fazit && KEIN_FAZIT.test(inhalt))) {
       fazit = null;
     } else if (beginn) {
       if (beginn[1].startsWith('<')) continue;
@@ -586,7 +625,9 @@ const SATZENDE = new RegExp(String.raw`(?<!(?<!\p{L})\p{L}|(?<!\p{L})(?:bzw|ggf|
   // "B-013" und "0.7" sind keine solchen Zahlen. "3.-4." (Bereich) und "28.12." (Datum) schon (B-103). Als Datum gilt
   // Tag und Monat, aber nicht hinter "Version" oder "Tor": "Version 1.2." endet dort.
   + String.raw`(?!(?<=(?<![\p{L}\d.,-])(?:\d+\.[-–])?\d+\.`
-  + String.raw`|(?<![\p{L}\d.,-])(?<!(?:Version|Tor) )(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.)(?!\s*$|\s+["„(]?(?:${SATZANFANG})(?!\p{L})))`, 'u');
+  // Ein Zeitraum ("24.12.-28.12.", "24.-28.12.") ist auch ein Datum, "Leitstand 1.8." eine Version (B-137).
+  + String.raw`|(?<![\p{L}\d.,-])(?<!(?:Version|Tor|Leitstand) )(?:\d{1,2}\.(?:\d{1,2}\.)?[-–])?`
+  + String.raw`(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.)(?!\s*$|\s+["„(]?(?:${SATZANFANG})(?!\p{L})))`, 'u');
 
 export function ersterSatz(text) {
   const ende = SATZENDE.exec(text);
@@ -638,7 +679,7 @@ export function uebersicht(dateien, jetzt = new Date(), meldungen = new Map(), m
       signal: signal(inhalt),
       punkte: punkte(inhalt),
       kurz: absatz(inhalt, 'Wo wir stehen'),
-      naechster: teile(inhalt, 'Nächster Schritt')[0]?.text ?? '',
+      naechster: erstes(teile(inhalt, 'Nächster Schritt')),
       alter: alterInTagen(inhalt, jetzt),
       datum: text === null ? null : standDatum(text),
       kopie: kopie === undefined ? null : leseKopie(kopie),
