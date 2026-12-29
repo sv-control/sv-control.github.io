@@ -493,6 +493,12 @@ summary {
   line-height: 2rem;
 }
 
+/* Der laufende Sprint unter dem Namen (Paket 074). */
+.kopf .sprintlauf {
+  font-weight: 600;
+  line-height: 1.4375rem;
+}
+
 .kopf .dran {
   line-height: 1.4375rem;
 }

@@ -1,6 +1,6 @@
 // Sprint-Vorschlag (Paket 044, Entscheidung 013): reine Funktionen. Text hinein, Optionen, Tabelle und Hinweise heraus.
 // Die Form der Datei ist fest (Regeln des Produkts, "Sprint-Vorschlag"). Alles daraus ist fremder Text.
-import { absatz, feld, ohneZeichen, teile } from './leser.js';
+import { absatz, feld, laufenderSprint, ohneZeichen, teile } from './leser.js';
 
 const DATEI = /^sprint-(\d+)\.md$/;
 const NUMMER = /^B-\d{3,4}$/;
@@ -186,9 +186,6 @@ export function gewaehlt({ option, nummern }, plan) {
 }
 
 // Ab hier die Pakete-Seite nach Sprints (Paket 047, Entscheidung 014).
-// Die Zeile der STAND.md in der Form des Leitstands: "1, Ziel, 6 von 6 Paketen fertig".
-const STANDZEILE = /^(\d+),[ \t]*(?:Ziel:[ \t]*)?(.+),[ \t]*\d+ von \d+ Pakete?n? fertig\.?$/;
-
 // Sprint-Nummer zu Ziel: aus jeder Sprint-Datei erst der Abschnitt "Sprintziel", sonst das Ziel der gewählten
 // Option. Fehlt beides, hilft die STAND.md für ihren Sprint. Ältere Dateien werden nicht auf die Form geprüft.
 export function sprintZiele(dateien, ordner, stand) {
@@ -204,8 +201,8 @@ export function sprintZiele(dateien, ordner, stand) {
     }
     if (ziel) ziele.set(Number(nummer), ziel);
   }
-  const [, nummer, ziel] = STANDZEILE.exec(ohneZeichen(feld(stand ?? '', 'Sprint'))) ?? [];
-  if (nummer && !ziele.has(Number(nummer))) ziele.set(Number(nummer), ziel);
+  const laufend = laufenderSprint(stand ?? '');
+  if (laufend && !ziele.has(Number(laufend.nummer))) ziele.set(Number(laufend.nummer), laufend.ziel);
   return ziele;
 }
 

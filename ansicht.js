@@ -1,4 +1,4 @@
-import { istPc, ersterSatz, grauZeile, kopfZeile, mehrZeilen, warnungGescheitert, nurTeilweise, ORDNER_WURZEL } from './leser.js';
+import { istPc, startSatz, zeigtSprint, sprintFortschritt, grauZeile, kopfZeile, mehrZeilen, warnungGescheitert, nurTeilweise, ORDNER_WURZEL } from './leser.js';
 import { stationen } from './fabrik.js';
 import { planung, leereAuswahl, waehleOption, waehlbare, schalte, gewaehlt as auswahlStand, sprintGruppen } from './sprint.js';
 import { KI_ORDNER, HINWEIS, IDEE_TEXT, AENDERN_TEXT, weiterLink, ideeLink, kopierText, sprintText, sprintLink, AN_KI } from './ki.js';
@@ -655,7 +655,9 @@ function kopf(p) {
   // Derselbe Satz steht daneben als Text.
   licht.setAttribute('aria-hidden', 'true');
   const angaben = element('div');
-  angaben.append(element('h2', p.name), element('p', SIGNALE[p.signal], 'dran'), element('p', kopfZeile(p), 'grau'));
+  const sprint = zeigtSprint(p)
+    ? [element('p', sprintFortschritt(p.laufend), 'sprintlauf'), element('p', `Ziel: ${p.laufend.ziel}`, 'grau')] : [];
+  angaben.append(element('h2', p.name), ...sprint, element('p', SIGNALE[p.signal], 'dran'), element('p', kopfZeile(p), 'grau'));
   const abschnitt = element('div', '', 'kopf');
   abschnitt.append(licht, angaben);
   return abschnitt;
@@ -729,7 +731,7 @@ function zeile(p, gewaehlt) {
   if (p === gewaehlt) link.setAttribute('aria-current', 'page');
   const inhalt = element('span', '', 'inhalt');
   inhalt.append(element('h3', p.name));
-  const satz = ersterSatz(p.signal === 'gelb' ? p.naechster : p.kurz);
+  const satz = startSatz(p);
   if (satz) inhalt.append(element('span', satz, 'satz'));
   inhalt.append(element('span', grauZeile(p), 'grau'), ...warnTexte(p).map(text => element('span', text, 'warnung')));
   const pfeil = element('span', '›', 'pfeil');

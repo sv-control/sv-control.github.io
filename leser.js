@@ -254,6 +254,9 @@ export const teile = (text, titel) => teileAus(zeilenUnter(text, titel));
 const istTrennzeile = zeile => zeile.includes('|') && zeile.trim().replace(/^\||\|$/g, '').split('|')
   .every(z => /^[ \t]*:?-+:?[ \t]*$/.test(z));
 const reihe = zeile => spalten(zeile.trim()).map(ohneZeichen);
+// Ein Listenpunkt oder eine Überschrift beendet die Tabelle, auch mit "|" darin (B-146). Folgt direkt ein "|", ist es
+// eine erste Zelle wie "- | x" in einer Tabelle ohne Randstriche.
+const NEUER_BLOCK = /^(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?![ \t|])|#+[ \t])/;
 
 function teileAus(zeilen) {
   const liste = [];
@@ -261,7 +264,7 @@ function teileAus(zeilen) {
   let tabelle = null; // nimmt weitere Zeilen auf
   for (let i = 0; i < zeilen.length; i++) {
     const zeile = zeilen[i];
-    if (tabelle && zeile.trim() && zeile.includes('|')) {
+    if (tabelle && zeile.includes('|') && !NEUER_BLOCK.test(zeile)) {
       if (!istTrennzeile(zeile)) tabelle.zeilen.push(reihe(zeile));
       continue;
     }
@@ -634,6 +637,30 @@ export function ersterSatz(text) {
   return ende ? text.slice(0, ende[0] === '.' ? ende.index : ende.index + 1) : text;
 }
 
+// Die Zeile "Sprint" in der Form des Leitstands: "5, Ziel, 2 von 6 Paketen fertig", auch mit "Ziel:" davor und einem
+// Zusatz in Klammern danach (Paket 074). Die Zahlen kommen, wie sie dastehen: Die App zählt nicht selbst.
+const SPRINTZEILE = /^(\d+),[ \t]*(?:Ziel:[ \t]*)?(.+),[ \t]*(\d+) von (\d+) Pakete?n? fertig\.?(?:[ \t]*\([^()]*\)\.?)?$/;
+
+export function laufenderSprint(text) {
+  const treffer = SPRINTZEILE.exec(ohneZeichen(feld(text, 'Sprint')));
+  if (!treffer) return null;
+  const [, nummer, ziel, fertig, gesamt] = treffer;
+  return { nummer, ziel, fertig, gesamt };
+}
+
+export const sprintFortschritt = ({ nummer, fertig, gesamt }) =>
+  `Sprint ${nummer}: ${fertig} von ${gesamt} ${Number(gesamt) === 1 ? 'Paket' : 'Paketen'} fertig`;
+
+// Der Satz in der Zeile der Startseite. Ist die KI dran, zählt der laufende Sprint: "Wo wir stehen" blickt oft zurück.
+export function startSatz({ signal, naechster, kurz, laufend }) {
+  if (signal === 'gruen' && laufend) return sprintFortschritt(laufend);
+  return ersterSatz(signal === 'gelb' ? naechster : kurz);
+}
+
+// Auf der Projektseite steht der Sprint, solange nicht alles fertig ist oder die KI dran ist.
+export const zeigtSprint = ({ signal, laufend }) =>
+  !!laufend && (signal === 'gruen' || Number(laufend.fertig) < Number(laufend.gesamt));
+
 const DRAN = { gruen: 'KI ist dran', weiss: 'Pausiert', unbekannt: 'Unklar, wer dran ist' };
 
 function standAlter(datum, jetzt) {
@@ -678,6 +705,7 @@ export function uebersicht(dateien, jetzt = new Date(), meldungen = new Map(), m
       fehlt: text === null ? [] : fehlendes(inhalt),
       signal: signal(inhalt),
       punkte: punkte(inhalt),
+      laufend: laufenderSprint(inhalt),
       kurz: absatz(inhalt, 'Wo wir stehen'),
       naechster: erstes(teile(inhalt, 'Nächster Schritt')),
       alter: alterInTagen(inhalt, jetzt),
