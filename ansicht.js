@@ -192,28 +192,19 @@ export function paketAnker(p, paket) {
 const paketName = ({ nr, titel }) => `Paket ${nr}: ${titel || 'Titel fehlt'}`;
 const OHNE_PAKETE = 'Für dieses Projekt sind keine Pakete (plan/NNN-titel.md) kopiert.';
 
-function paketZeile(p, paket) {
+function paketZeile(p, { paket, eintraege }) {
   const zeile = element('li');
   const link = verweis('', paketAnker(p, paket));
   link.append(element('strong', paketName(paket)), element('span', `Stand: ${paket.stand || 'fehlt'}`),
-    element('span', paket.nutzen || 'Nutzen fehlt'));
+    element('span', paket.nutzen || 'Nutzen fehlt'),
+    ...eintraege.map(e => element('span', `${e.nr} · ${e.titel}`, 'herkunft')));
   zeile.append(link);
   if (paket.fehlt.length) zeile.append(element('p', `Im Paket fehlt: ${paket.fehlt.join(', ')}`, 'warnung'));
   return zeile;
 }
 
-// Die Überschrift einer Gruppe: je Backlog-Eintrag Nummer und Titel, darunter seine Pakete.
-function paketGruppe(p, { eintraege, pakete }) {
-  const gruppe = element('div', '', 'paketgruppe');
-  const namen = eintraege.length ? eintraege.map(e => `${e.nr} · ${e.titel}`) : ['Ohne Backlog-Eintrag'];
-  const liste = element('ul', '', 'pakete');
-  liste.append(...pakete.map(paket => paketZeile(p, paket)));
-  gruppe.append(...namen.map(name => element('h3', name)), liste);
-  return gruppe;
-}
-
 // Ein Sprint zum Aufklappen. Nummer, Fortschritt und Ziel stehen auch zugeklappt da.
-function sprintBlock(p, { nummer, anzahl, fertig, unvollstaendig, gruppen }, offen) {
+function sprintBlock(p, { nummer, anzahl, fertig, unvollstaendig, pakete }, offen) {
   const reihe = element('summary', '', 'reihe');
   const inhalt = element('span', '', 'inhalt');
   inhalt.append(element('span', nummer === null ? 'Ohne Sprint' : `Sprint ${nummer}`, 'name'),
@@ -229,7 +220,9 @@ function sprintBlock(p, { nummer, anzahl, fertig, unvollstaendig, gruppen }, off
   reihe.append(inhalt, pfeil);
   const block = element('details', '', 'sprint-block');
   block.open = offen;
-  block.append(reihe, ...gruppen.map(g => paketGruppe(p, g)));
+  const liste = element('ul', '', 'pakete');
+  liste.append(...pakete.map(zeile => paketZeile(p, zeile)));
+  block.append(reihe, liste);
   return block;
 }
 

@@ -208,32 +208,13 @@ export function sprintZiele(dateien, ordner, stand) {
 
 const nachNummer = (a, b) => a.localeCompare(b, 'de', { numeric: true });
 
-// Einträge mit genau denselben Paketen teilen sich eine Gruppe. Pakete ohne Eintrag stehen zuletzt.
-function eintragsgruppen(pakete, eintraegeVon, titel) {
-  const jeEintrag = new Map();
-  const ohne = [];
-  for (const paket of pakete) {
-    const nummern = eintraegeVon(paket);
-    if (!nummern.length) ohne.push(paket);
-    for (const nr of nummern) jeEintrag.set(nr, [...(jeEintrag.get(nr) ?? []), paket]);
-  }
-  const gleiche = new Map();
-  for (const nr of [...jeEintrag.keys()].sort(nachNummer)) {
-    const liste = jeEintrag.get(nr);
-    const stellen = liste.map(paket => pakete.indexOf(paket)).join();
-    if (!gleiche.has(stellen)) gleiche.set(stellen, { eintraege: [], pakete: liste });
-    gleiche.get(stellen).eintraege.push({ nr, titel: titel(nr) });
-  }
-  const gruppen = [...gleiche.values()].sort((a, b) => pakete.indexOf(a.pakete[0]) - pakete.indexOf(b.pakete[0]));
-  return ohne.length ? [...gruppen, { eintraege: [], pakete: ohne }] : gruppen;
-}
-
 // Was zu einem Sprint gehört, sagen die Pakete. Höchste Nummer zuerst, "ohne Sprint" (null) zuletzt.
 // Paket und Eintrag gehören in beide Richtungen zusammen, wie auf der Backlog-Seite.
+// Jedes Paket steht einmal, nach Nummer, mit seinen Einträgen (Paket 079).
 export function sprintGruppen(pakete, backlog) {
   const zuordnung = [...(backlog?.zuordnung ?? [])];
   const eintraegeVon = paket => [...new Set([...paket.herkunft.map(h => h.nr),
-    ...zuordnung.filter(([, genannt]) => genannt.includes(paket.nr)).map(([nr]) => nr)])];
+    ...zuordnung.filter(([, genannt]) => genannt.includes(paket.nr)).map(([nr]) => nr)])].sort(nachNummer);
   const titel = nr => backlog?.titel.get(nr)
     ?? (backlog ? '(im Backlog nicht gefunden)' : '(Titel unbekannt, das Backlog fehlt)');
   const sprints = new Map();
@@ -241,6 +222,7 @@ export function sprintGruppen(pakete, backlog) {
   return [...sprints].sort(([a], [b]) => (b ?? -1) - (a ?? -1)).map(([nummer, liste]) => ({
     nummer, anzahl: liste.length, fertig: liste.filter(p => p.fertig).length,
     unvollstaendig: liste.filter(p => p.fehlt.length).length,
-    gruppen: eintragsgruppen(liste, eintraegeVon, titel),
+    pakete: liste.toSorted((a, b) => nachNummer(a.nr, b.nr))
+      .map(paket => ({ paket, eintraege: eintraegeVon(paket).map(nr => ({ nr, titel: titel(nr) })) })),
   }));
 }

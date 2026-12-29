@@ -348,16 +348,17 @@ a {
   line-height: 1.25rem;
 }
 
-.paketgruppe {
-  padding: 0.875rem 1rem 0.25rem;
+.sprint-block > .pakete {
+  padding: 0.25rem 1rem;
   border-top: 1px solid var(--rand);
 }
 
-.paketgruppe > h3 {
-  margin: 0;
+/* Die Backlog-Einträge unter einem Paket. */
+.pakete .herkunft {
   color: var(--leise);
-  font-size: 0.9375rem;
-  line-height: 1.375rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
 }
 
 .pakete strong {
